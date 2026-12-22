@@ -22,8 +22,8 @@ production segments are not routable from it.
 
 ### Claude Code reading or corrupting production Terraform state
 
-**Mechanism:** MinIO IAM plus absence. Claude's MinIO key is bound to a policy scoped
-to the `tfstate-sandbox` bucket on the sandbox MinIO instance. The production MinIO
+**Mechanism:** Object store IAM plus absence. Claude's key is bound to a policy scoped
+to the `tfstate-sandbox` bucket on the sandbox instance. The production
 instance is on a segment the controller host cannot reach, and its credentials never
 exist on the host.
 
@@ -61,9 +61,11 @@ sandbox is built to be expendable; this is accepted.
 
 ### State corruption from concurrent sandbox applies
 
-MinIO's S3 backend has no real state locking (no DynamoDB equivalent). Concurrent
-applies can corrupt state. **Mitigation:** plan-file workflow (short apply window) and
-operator coordination. Recovery: MinIO object versioning + the destroy→rebuild loop.
+Terraform locks the state with an object written next to it (`use_lockfile`): a second run is
+refused until the first is done. **Residual risk:** a killed run leaves the lock behind, and
+clearing it by hand while another run is active would defeat it; `force-unlock` is an operator
+decision. Recovery: object versioning, the dated state copy `make apply` saves outside the repo
+(it contains secrets; owner-only), and the destroy→rebuild loop.
 
 ### Secrets on the controller host
 
@@ -83,10 +85,10 @@ changelogs before upgrading.
 | Threat | Layer 1 | Layer 2 | Protected? |
 |---|---|---|---|
 | Reach production Proxmox | IAM (token ACL, privsep) | Credentials absent + segmentation | Yes |
-| Read/corrupt production state | MinIO scoped key | Instance unreachable, creds absent | Yes |
+| Read/corrupt production state | Scoped object store key | Instance unreachable, creds absent | Yes |
 | Escalate Proxmox privileges | privsep=1 | Role exclusions | Yes |
 | Arbitrary internet egress | — | Permission layer + operator review | No — accepted |
 | Exfiltration via git | Push denied to agent | Operator pre-push review | Partial |
-| Concurrent apply | Plan-file workflow | Operator coordination | Partial |
+| Concurrent apply | State lock | Plan-file workflow | Yes |
 | Secrets on controller host | Sandbox-only secrets present | — | Accepted by design |
 | Supply chain | Version pinning + lockfiles | Changelog review | Partial |

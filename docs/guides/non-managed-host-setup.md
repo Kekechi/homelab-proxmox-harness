@@ -175,7 +175,7 @@ the issuing CA also has a JWK provisioner (named `jwk` by default). This require
 `step` CLI, the `--provisioner` name, and the `STEP_CA_PROVISIONER_PASSWORD` from `.envrc`.
 Renewal is manual.
 
-See `components/minio/roles/minio/tasks/tls.yml` for a reference implementation — it issues a cert with
+See `components/object_store/roles/rustfs/tasks/tls.yml` for a reference implementation — it issues a cert with
 `step ca certificate ... --provisioner jwk --provisioner-password-file <file> --ca-url
 https://ca.<your-domain> --root <root-ca.crt>` and certs are scoped to `*.<domain_name>` by the
 issuing CA's x509 name policy.

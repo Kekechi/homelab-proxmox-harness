@@ -23,9 +23,9 @@ The S3 backend bucket is not hardcoded — pass it at init time. Credentials com
 cd terraform
 terraform init \
   -backend-config="bucket=tfstate-sandbox" \
-  -backend-config="access_key=$MINIO_ACCESS_KEY" \
-  -backend-config="secret_key=$MINIO_SECRET_KEY" \
-  -backend-config="endpoints={s3=\"$MINIO_ENDPOINT\"}"
+  -backend-config="access_key=$S3_ACCESS_KEY" \
+  -backend-config="secret_key=$S3_SECRET_KEY" \
+  -backend-config="endpoints={s3=\"$S3_ENDPOINT\"}"
 ```
 
 **Production (plan only — operator applies):**
@@ -33,9 +33,9 @@ terraform init \
 cd terraform
 terraform init \
   -backend-config="bucket=tfstate-production" \
-  -backend-config="access_key=$MINIO_ACCESS_KEY" \
-  -backend-config="secret_key=$MINIO_SECRET_KEY" \
-  -backend-config="endpoints={s3=\"$MINIO_ENDPOINT\"}" \
+  -backend-config="access_key=$S3_ACCESS_KEY" \
+  -backend-config="secret_key=$S3_SECRET_KEY" \
+  -backend-config="endpoints={s3=\"$S3_ENDPOINT\"}" \
   -reconfigure
 ```
 
@@ -73,14 +73,11 @@ terraform apply sandbox.tfplan
 
 Plan files are gitignored. They are single-use — re-run plan if the configuration changes.
 
-## State Locking Caveat
+## State Locking
 
-MinIO does not support DynamoDB-compatible state locking. If two applies run concurrently against the same bucket, state corruption is possible. Mitigations:
+`use_lockfile` in `terraform/backend.tf` locks the state with an object next to it. A second plan or apply fails with `PreconditionFailed` until the first is done: wait, then re-run. A killed run can leave the lock behind; clearing it (`terraform force-unlock`) is the operator's decision.
 
-1. Claude Code always uses the plan-file workflow (shorter apply window)
-2. Coordinate with the operator before applying — confirm no concurrent work
-
-If state becomes corrupt: `terraform state pull > backup.tfstate`, then restore from MinIO versioned object.
+To restore an older state, see "Restoring an older state" in `docs/guides/object-store-setup.md`. `make apply` also saves a dated copy outside the repo.
 
 ## Var-File Setup
 
@@ -97,7 +94,7 @@ make configure
 
 ## GitLab Backend Migration
 
-When ready to migrate from MinIO to GitLab:
+When ready to migrate to GitLab:
 1. `terraform state pull > backup.tfstate`
 2. Replace `backend "s3"` block in `terraform/backend.tf` with `backend "http"` block
 3. `terraform init -migrate-state`

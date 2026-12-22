@@ -65,5 +65,5 @@ To bring a new host under management:
 2. Ad-hoc host → add it under `hosts.<group>.<hostname>.ansible_host`
 3. Run `make configure` to regenerate the inventory
 
-Target specific groups with `--limit` (e.g. `--limit minio`). BLOCK: never run without
+Target specific groups with `--limit` (e.g. `--limit object_store`). BLOCK: never run without
 `--limit` when production hosts are present in the inventory.

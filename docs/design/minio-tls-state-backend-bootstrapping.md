@@ -1,6 +1,6 @@
 # Design item: MinIO-TLS state-backend cold-start bootstrapping
 
-**Status:** open — surfaced during the deployment-verification-layer session (WS4c). Needs a `/design` pass before a cold-start `minio.tls:true` is attempted.
+**Status:** closed — superseded by `object-store.md` decision 16: HTTP first, HTTPS once the PKI exists.
 
 ## Problem
 

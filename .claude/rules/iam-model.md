@@ -4,7 +4,7 @@ paths:
   - "terraform/**/*.tfvars*"
   - ".envrc*"
   - "docs/proxmox-iam.md"
-  - "components/minio/bootstrap.sh"
+  - "components/object_store/bootstrap.sh"
 ---
 
 # IAM Model
@@ -32,20 +32,20 @@ Network bridge creation (`proxmox_virtual_environment_network_linux_bridge`) req
 `Sys.Modify` at `/nodes/<node>`, which is intentionally excluded. Bridges must be created
 by the operator token.
 
-## MinIO Identities
+## Object Store Identities
 
-Each environment has its own MinIO instance. The agent host is configured for one
+Each environment has its own object store. The agent host is configured for one
 environment at a time (`make configure ENV=<env>` regenerates the endpoints in `.envrc`
 and `.env.mk`).
 
 | | Claude's key (sandbox) | Operator's key |
 |---|---|---|
-| **MinIO instance** | Sandbox MinIO only | Per-environment MinIO |
+| **Instance** | Sandbox store only | Per-environment store |
 | **Bucket access** | `tfstate-sandbox` only | `tfstate-<env>` on that instance |
-| **Operations** | GetObject, PutObject, ListBucket | Full admin |
-| **On the agent host** | Yes (`MINIO_ACCESS_KEY` / `MINIO_SECRET_KEY` in `.envrc`) | No |
+| **Operations** | GetObject, PutObject, ListBucket; DeleteObject on lock files only | Full admin |
+| **On the agent host** | Yes (`S3_ACCESS_KEY` / `S3_SECRET_KEY` in `.envrc`) | No |
 
-The scoped IAM key is created by `components/minio/bootstrap.sh <env>` — one key per
+The scoped IAM key is created by `components/object_store/bootstrap.sh <env>` — one key per
 environment, bound to a policy that allows access to `tfstate-<env>` only. The production
-MinIO instance lives on a network segment the agent host cannot reach; its credentials
+store lives on a network segment the agent host cannot reach; its credentials
 never exist on the agent host.

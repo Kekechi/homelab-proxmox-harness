@@ -5,7 +5,7 @@
 
 ## Up Next
 
-- **Management VLAN** — isolated segment housing DNS, PKI CAs, management interfaces, and infrastructure state storage (MinIO). Strict ingress from admin workstation; LAN → MGMT on service ports only. Controlled egress; no open internet access post-bootstrap. MinIO migration from current location planned.
+- **Management VLAN** — isolated segment housing DNS, PKI CAs, management interfaces, and infrastructure state storage (object store). Strict ingress from admin workstation; LAN → MGMT on service ports only. Controlled egress; no open internet access post-bootstrap. Object store move from its current location planned.
 
 - **Internal artifact mirror** — eliminates direct internet dependency from MGMT hosts. Tool TBD at design time. Phase 2 after MGMT VLAN is stable.
 
@@ -50,7 +50,7 @@ Requires Stage 1/2 validated in production first.
 
 ## Developer Tooling
 
-- **GitLab** (MGMT VLAN) — self-hosted source control, CI/CD, and Terraform state backend (replacing MinIO post-bootstrap). Pull mirror of public GitHub repo. Production deployments triggered via pipeline with manual gate — operator reviews Terraform plan output and approves before apply runs. Production credentials never touch a developer machine; pipeline authenticates to Vault via JWT and fetches short-lived secrets at runtime.
+- **GitLab** (MGMT VLAN) — self-hosted source control, CI/CD, and Terraform state backend (replacing the object store post-bootstrap). Pull mirror of public GitHub repo. Production deployments triggered via pipeline with manual gate — operator reviews Terraform plan output and approves before apply runs. Production credentials never touch a developer machine; pipeline authenticates to Vault via JWT and fetches short-lived secrets at runtime.
 
 - **HashiCorp Vault / Bitwarden Secrets Manager** (MGMT VLAN) — infrastructure secret backend. Machines and pipelines authenticate programmatically; secrets are never stored statically in CI variables or config files. Tool TBD — Vault if dynamic secrets or PKI integration needed, Bitwarden Secrets Manager if static secrets are sufficient.
 

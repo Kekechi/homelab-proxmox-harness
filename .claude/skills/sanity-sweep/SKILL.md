@@ -48,9 +48,8 @@ make no pass/fail call. This skill drives the agent to read those dumps and
    skipped (e.g. Splunk when off by design in sandbox). To enrich the Nexus dump with privileged sections
    (roles/privileges/users), export `NEXUS_ADMIN_PASSWORD` first; without it,
    those sections are noted as gaps and the public repo list is still dumped.
-   The MinIO collector queries via the local `mcli` admin alias
-   (`homelab-minio-sandbox` by default) because `mc` is not on the MinIO host
-   and IAM is encrypted at rest.
+   The object store collector queries the admin API from here with `rc` and the
+   root credentials, so load `.envrc` first; without them IAM is noted as a gap.
 
 2. **Read each dump and judge.** For every service, read its `<svc>.txt` and ask:
    - Is the service **working as intended** (does the live state match what the

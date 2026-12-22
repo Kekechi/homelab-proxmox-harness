@@ -53,7 +53,7 @@ DNS output hints after apply.
 Before starting, ensure the following are in place:
 
 - [ ] Proxmox node is accessible and the sandbox pool exists
-- [ ] MinIO is running and `tfstate-sandbox` bucket exists (see `docs/guides/minio-setup.md`)
+- [ ] The object store is running and `tfstate-sandbox` bucket exists (see `docs/guides/object-store-setup.md`)
 - [ ] Sandbox VLAN is trunked on the bridge and routed on your firewall
 - [ ] Sandbox hosts can reach each other within the VLAN (east-west traffic allowed)
 - [ ] `direnv allow` has been applied on the controller (agent) host
@@ -177,7 +177,7 @@ Terraform apply in Step 4 — the issuing CA LXC clones from it.
 ## Step 4 — Terraform: Provision the VMs
 
 ```bash
-make init      # initialises with tfstate-sandbox bucket on MinIO
+make init      # initialises with tfstate-sandbox bucket
 make plan      # review the plan — expect: 2 resources to create (root-ca VM, issuing-ca LXC)
 make apply     # applies sandbox.tfplan
 ```

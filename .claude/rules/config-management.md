@@ -84,8 +84,8 @@ re-run.
 | Value | Where it lives | NEVER in |
 |---|---|---|
 | Proxmox API token | `.envrc` (manual) | config YAML |
-| MinIO access/secret key | `.envrc` (manual) | config YAML |
-| MinIO root user/password | `.envrc` (Ansible reads via `lookup('env', ...)`) | config YAML or role defaults |
+| Object store access/secret key | `.envrc` (manual) | config YAML |
+| Object store root user/password | `.envrc` (Ansible reads via `lookup('env', ...)`) | config YAML or role defaults |
 | Component service secrets (API keys etc.) | `.envrc`, declared by the manifest's `env:` section | config YAML or role defaults |
 | Machine-specific extras | `.envrc.local` (gitignored, never templated) | git |
 | SSH public key | `config/<env>.yml` | `.tf` files |

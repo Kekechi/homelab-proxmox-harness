@@ -12,7 +12,7 @@ Use this skill when you need to change something on a running resource. For depl
 
 Then describe what you want to change, e.g.:
 - "Grow the disk on the nexus LXC from 32GB to 64GB"
-- "Increase memory on the minio LXC from 2GB to 4GB"
+- "Increase memory on the nexus LXC from 2GB to 4GB"
 - "Move the dns dist instance to the mgmt network"
 
 ## What it covers

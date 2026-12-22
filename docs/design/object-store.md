@@ -1,6 +1,6 @@
 # Design: Object store (MinIO replacement)
 
-Status: approved by the operator (2026-12-21), not yet built
+Status: built and verified in sandbox on 2026-12-21: all 12 acceptance tests pass, ending in a full cold rebuild
 
 ## Goal
 
