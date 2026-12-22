@@ -133,6 +133,26 @@ if value is not None:
 PY
 }
 
+# role_default <component> <role> <var> — a literal from the role's defaults (e.g. a pinned version).
+role_default() {
+    python3 - "$REPO_ROOT" "$@" <<'PY'
+import glob, sys, yaml
+root, component, role, var = sys.argv[1:]
+for path in glob.glob(f"{root}/components*/{component}/roles/{role}/defaults/main.yml"):
+    print(yaml.safe_load(open(path)).get(var, ""))
+PY
+}
+
+# assert_running <group> <process> <version-flag> <pinned> — the program that is RUNNING has
+# the pinned version. /proc/<pid>/exe is what the process was started from, so a file that was
+# replaced without a restart still shows its old version here.
+assert_running() {
+    local group="$1" proc="$2" flag="$3" pinned="$4" out
+    out="$(rssh "$group" "/proc/\$(pgrep -xo ${proc})/exe ${flag} 2>&1 | head -1" 2>/dev/null \
+        | grep -oE '[0-9]+(\.[0-9]+)+' | head -1)"
+    assert "running ${proc} is the pinned version" "${pinned:-<no pin found>}" "$out"
+}
+
 # rssh <group> <remote-command> — run a read-only command on the group's host.
 # Resolves user@ip from the inventory. Returns the command's stdout + exit code.
 rssh() {

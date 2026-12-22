@@ -19,3 +19,7 @@ pdns_dnsdist_dnstap_enabled: false
 pdns_dnsdist_dnstap_address: "127.0.0.1"
 pdns_dnsdist_dnstap_port: 6000
 pdns_dnsdist_dnstap_transport: "tcp"
+# Release series, from the repo's suite: trixie-dnsdist-21 -> 2.1
+pdns_dnsdist_series: >-
+  {{ (pdns_dnsdist_apt_repo.distribution | split('-') | last)[0]
+  ~ '.' ~ (pdns_dnsdist_apt_repo.distribution | split('-') | last)[1:] }}

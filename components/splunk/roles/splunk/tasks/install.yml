@@ -18,6 +18,7 @@
 
 - name: Install Splunk Enterprise DEB
   ansible.builtin.apt:
+    lock_timeout: 600
     deb: "/tmp/{{ splunk_deb_filename }}"
   when: splunk_installed_version.rc != 0 or splunk_installed_version.stdout != splunk_version
 

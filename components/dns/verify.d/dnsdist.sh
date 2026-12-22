@@ -31,6 +31,13 @@ acode="$(rssh "$GROUP" \
      http://127.0.0.1:8083/api/v1/servers/localhost' 2>/dev/null)"
 assert "dnsdist webserver API returns 200" "200" "$acode"
 
+dver="$(rssh "$GROUP" \
+  'K=$(awk "/^  api_key:/{print \$2}" /etc/dnsdist/dnsdist.yml | tr -d "\""); \
+   curl -s -H "X-API-Key: $K" http://127.0.0.1:8083/api/v1/servers/localhost' 2>/dev/null \
+  | python3 "${SELF_DIR}/series.py" live)"
+assert "running dnsdist is from the configured series" \
+    "$(python3 "${SELF_DIR}/series.py" expected "$INVENTORY_FILE" "$GROUP" pdns_dnsdist_apt_repo)" "$dver"
+
 # 4. Behavioral — the ACL the daemon ENFORCES is exactly loopback + its own
 #    network + the configured client networks. The role computes the union, so
 #    neither the inventory nor the goldens show it; only the live value proves it.

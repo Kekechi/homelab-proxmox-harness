@@ -70,7 +70,7 @@ all:
           - {name: "apt-proxy-debian-trixie-updates", remote_url: "http://deb.debian.org/debian", distribution: "trixie-updates"}
           - {name: "apt-proxy-debian-trixie-security", remote_url: "http://security.debian.org/debian-security", distribution: "trixie-security"}
           - {name: "apt-proxy-smallstep", remote_url: "https://packages.smallstep.com/stable/debian", distribution: "debs", flat: true}
-          - {name: "apt-proxy-powerdns-trixie-auth-50", remote_url: "https://repo.powerdns.com/debian", distribution: "trixie-auth-50"}
+          - {name: "apt-proxy-powerdns-trixie-auth-51", remote_url: "https://repo.powerdns.com/debian", distribution: "trixie-auth-51"}
           - {name: "apt-proxy-powerdns-trixie-rec-54", remote_url: "https://repo.powerdns.com/debian", distribution: "trixie-rec-54"}
           - {name: "apt-proxy-powerdns-trixie-dnsdist-21", remote_url: "https://repo.powerdns.com/debian", distribution: "trixie-dnsdist-21"}
         nexus_artifact_repos:  # artifact.repo ← dns.dist, log_server
@@ -85,7 +85,7 @@ all:
     dns_auth:
       vars:
         # own config
-        pdns_auth_recursor_auth_apt_repo: {name: "apt-proxy-powerdns-trixie-auth-50", remote_url: "https://repo.powerdns.com/debian", distribution: "trixie-auth-50"}  # services.dns.auth.apt_repo_auth (manifest default)
+        pdns_auth_recursor_auth_apt_repo: {name: "apt-proxy-powerdns-trixie-auth-51", remote_url: "https://repo.powerdns.com/debian", distribution: "trixie-auth-51"}  # services.dns.auth.apt_repo_auth (manifest default)
         pdns_auth_recursor_recursor_apt_repo: {name: "apt-proxy-powerdns-trixie-rec-54", remote_url: "https://repo.powerdns.com/debian", distribution: "trixie-rec-54"}  # services.dns.auth.apt_repo_recursor (manifest default)
         # consumed capabilities
         dns_records:  # dns.record ← every enabled instance

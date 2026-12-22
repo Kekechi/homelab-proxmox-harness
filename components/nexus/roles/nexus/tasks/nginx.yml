@@ -3,6 +3,7 @@
 
 - name: Install nginx
   ansible.builtin.apt:
+    lock_timeout: 600
     name: nginx
     state: present
     cache_valid_time: 3600

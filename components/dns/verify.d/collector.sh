@@ -13,6 +13,8 @@ if ! reachable "$GROUP"; then fail "host $GROUP unreachable over ssh"; verify_su
 unit="$(rssh "$GROUP" 'systemctl is-active dns-collector' 2>/dev/null)"
 assert "dns-collector unit is active" "active" "$unit"
 
+assert_running "$GROUP" dnscollector -version "$(role_default dns dns_collector dns_collector_version)"
+
 # 2. Behavioral — the DNSTap receiver socket is actually bound on 127.0.0.1:6000
 #    by the dnscollector process (proves it is listening for dnsdist frames, not
 #    merely running). dns-collector has no HTTP health endpoint, so the bound

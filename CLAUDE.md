@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Purpose
 
-Homelab Proxmox Private Cloud managed with Terraform (`bpg/proxmox` v0.99.0+) and Ansible.
+Homelab Proxmox Private Cloud managed with Terraform (`bpg/proxmox` v0.127.0+) and Ansible.
 State backend: RustFS (self-hosted S3, LXC on Proxmox; component `object_store`) with a GitLab HTTP migration path.
 The agent runs on a dedicated controller host; agent-host connection facts live in the config's `agent:` section.
 
@@ -126,6 +126,8 @@ make apply                   # terraform apply sandbox.tfplan
 # Deploy / verify per component (pattern rules over discovery)
 make ansible-<component>     # e.g. make ansible-pki
 make verify-all              # every enabled component's verify.sh, hard gate
+make update                  # upgrade packages host by host, checking each component (HOST=<name> for one, REBOOT=1 to reboot where needed)
+make upload-artifacts        # put the pinned collector files into the Nexus raw repos
 make examples                # reassemble config/*.yml.example from fragments
 
 # Production — plan only, operator applies

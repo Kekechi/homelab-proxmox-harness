@@ -16,6 +16,7 @@ components/<name>/
   roles/<role>/            this component's roles (prefix vars <role>_*)
   verify.sh                Tier-1 behavioral verify — discovered by verify-all
   collect.sh               Tier-2 raw state dump — discovered by collect-all
+  upload-artifacts.yml     pinned files for a raw repo — run by `make upload-artifacts`
   bootstrap.sh             kind:none only — out-of-band provisioning entrypoint
 ```
 
@@ -105,7 +106,7 @@ Design: `docs/design/apt-repo-capability.md`.
           name: apt-proxy-<source>-<distribution>
           remote_url: "https://..."
           distribution: <suite>
-        artifact_repo: {name: raw-hosted-<source>}   # the operator uploads its files
+        artifact_repo: {name: raw-hosted-<source>}   # filled by upload-artifacts.yml
     vars:
       <role>_apt_repo: "{apt_repo}"    # the role needs url + suite (direct) and name (via Nexus)
     provides:
@@ -119,6 +120,8 @@ Design: `docs/design/apt-repo-capability.md`.
   under one name fails `make configure`.
 - Env config overrides are for environment facts such as a mirror's `remote_url`; set only
   that key. Don't pin a version there: the spec and the role are versioned together.
+- A pinned file goes into its raw repo through `upload-artifacts.yml`, which runs the role's
+  `tasks/upload.yml` (see `log_server`): version, filename and checksum stay in the role.
 - After adding one, run Nexus before the component. Repos for hosts outside Ansible go in
   `services.nexus.extra_apt_repos` / `extra_artifact_repos`.
 - Debian and Smallstep repos already exist: `apt_repo_*` in `all.vars` (`ansible/core.yml`).

@@ -1,6 +1,10 @@
 ---
 common_timezone: UTC
 
+# Turns daily unattended security updates on. Its presence also tells `common` that a host is
+# past first setup.
+common_auto_updates_conf: /etc/apt/apt.conf.d/52homelab-auto-updates
+
 # Controller-side path where pki-setup.yml fetches the root CA cert.
 # controller_pki_dir is a core fact emitted into inventory all.vars.
 common_root_ca_controller_path: "{{ controller_pki_dir }}/root_ca.crt"

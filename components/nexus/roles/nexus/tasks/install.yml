@@ -49,12 +49,27 @@
       - "--keep-directory-symlink"
   when: not nexus_version_dir.stat.exists
 
+# The old version is stopped with its own scripts, before the symlink moves away from it.
+- name: Read which version is installed
+  ansible.builtin.stat:
+    path: "{{ nexus_install_dir }}/nexus"
+  register: nexus_current_link
+
+- name: Stop the old version
+  ansible.builtin.systemd:
+    name: nexus
+    state: stopped
+  when:
+    - nexus_current_link.stat.exists
+    - nexus_current_link.stat.lnk_source | default('') != nexus_install_dir ~ '/nexus-' ~ nexus_version
+
 - name: Create nexus symlink
   ansible.builtin.file:
     src: "{{ nexus_install_dir }}/nexus-{{ nexus_version }}"
     dest: "{{ nexus_install_dir }}/nexus"
     state: link
     force: true
+  notify: Restart nexus
 
 - name: Create nexus system user
   ansible.builtin.user:

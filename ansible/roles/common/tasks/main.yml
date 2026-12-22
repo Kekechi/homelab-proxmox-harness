@@ -162,7 +162,6 @@
             path: "{{ item }}"
             state: absent
           loop:
-            - /etc/apt/sources.list
             - /etc/apt/sources.list.d/debian.sources
             - /etc/apt/sources.list.d/debian-upstream.sources
 
@@ -190,10 +189,20 @@
             path: "{{ item }}"
             state: absent
           loop:
-            - /etc/apt/sources.list
             - /etc/apt/sources.list.d/debian.sources
             - /etc/apt/sources.list.d/debian-nexus.sources
             - /etc/apt/auth.conf.d/nexus.conf
+
+# Emptied, not deleted: unattended-upgrades recreates a missing file empty on every run, which
+# would make each later deploy report a change.
+- name: Empty the default sources.list
+  ansible.builtin.copy:
+    dest: /etc/apt/sources.list
+    content: ""
+    owner: root
+    group: root
+    mode: "0644"
+  when: ansible_distribution == 'Debian'
 
 # Wait for cloud-init to finish first-boot work (its package_upgrade runs apt and
 # holds the dpkg lock). This is cloud-init's own synchronisation primitive, so the
@@ -220,8 +229,14 @@
 # re-activate mid-deploy, and `systemctl kill` to terminate any in-flight run so
 # the lock is released and stays released. The `lock_timeout` on the apt tasks
 # below is the residual-race backstop. failed_when:false guards units that are
-# absent on some hosts (e.g. unattended-upgrades is not on every LXC); masking
-# applies only for the deploy window and is the standard quiesce idiom.
+# absent on some hosts (e.g. unattended-upgrades is not on every LXC).
+# First setup only: "Turn automatic security updates on" below ends the window. Later runs
+# must not kill a host's own update halfway, so they rely on lock_timeout alone.
+- name: Check whether automatic updates were already set up
+  ansible.builtin.stat:
+    path: "{{ common_auto_updates_conf }}"
+  register: common_auto_updates_stat
+
 - name: Stop and mask automatic apt services + timers (kill any in-flight run)
   ansible.builtin.systemd:
     name: "{{ item }}"
@@ -235,6 +250,7 @@
     - apt-daily.timer
     - apt-daily-upgrade.timer
   failed_when: false
+  when: not common_auto_updates_stat.stat.exists
 
 - name: Kill any in-flight automatic apt run so it releases the dpkg lock
   # Mask prevents re-activation but does not terminate a run already holding the
@@ -248,7 +264,9 @@
     - unattended-upgrades.service
   changed_when: false
   failed_when: false
-  when: ansible_distribution == 'Debian'
+  when:
+    - ansible_distribution == 'Debian'
+    - not common_auto_updates_stat.stat.exists
 
 - name: Repair dpkg state if the killed auto-apt run left a partial transaction
   # `systemctl kill` can interrupt a dpkg transaction mid-run, leaving the next
@@ -258,17 +276,22 @@
     cmd: dpkg --configure -a
   changed_when: false
   failed_when: false
-  when: ansible_distribution == 'Debian'
+  when:
+    - ansible_distribution == 'Debian'
+    - not common_auto_updates_stat.stat.exists
 
 - name: Update apt cache
   ansible.builtin.apt:
     update_cache: true
     lock_timeout: 600
 
-- name: Upgrade all packages to latest (catches newly-released packages on day-2)
+# First setup only, so a new host starts current. After that, `make update` upgrades hosts one
+# at a time with checks; a deploy must not upgrade a host as a side effect.
+- name: Upgrade all packages on first setup
   ansible.builtin.apt:
     upgrade: dist
     lock_timeout: 600
+  when: not common_auto_updates_stat.stat.exists
 
 - name: Install base packages
   ansible.builtin.apt:
@@ -283,6 +306,47 @@
       - python3-pip
     state: present
     lock_timeout: 600
+
+# The package's own defaults pick the origins: the distribution and its security repo, never
+# third-party ones (step-ca, PowerDNS), whose updates stay with the deploys.
+- name: Turn automatic security updates on
+  block:
+    - name: Install unattended-upgrades
+      ansible.builtin.apt:
+        name: unattended-upgrades
+        state: present
+        lock_timeout: 600
+
+    - name: Configure daily automatic updates
+      ansible.builtin.copy:
+        dest: "{{ common_auto_updates_conf }}"
+        content: |
+          // Managed by Ansible — do not edit manually.
+          APT::Periodic::Update-Package-Lists "1";
+          APT::Periodic::Unattended-Upgrade "1";
+          Unattended-Upgrade::Automatic-Reboot "false";
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Unmask the update services
+      ansible.builtin.systemd:
+        name: "{{ item }}"
+        masked: false
+      loop:
+        - apt-daily.service
+        - apt-daily-upgrade.service
+
+    - name: Unmask, enable and start the update timers
+      ansible.builtin.systemd:
+        name: "{{ item }}"
+        masked: false
+        enabled: true
+        state: started
+      loop:
+        - unattended-upgrades.service
+        - apt-daily.timer
+        - apt-daily-upgrade.timer
 
 - name: Set timezone
   community.general.timezone:

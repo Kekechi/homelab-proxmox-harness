@@ -13,6 +13,8 @@ if ! reachable "$GROUP"; then fail "host $GROUP unreachable over ssh"; verify_su
 unit="$(rssh "$GROUP" 'systemctl is-active otelcol-contrib' 2>/dev/null)"
 assert "otelcol-contrib unit is active" "active" "$unit"
 
+assert_running "$GROUP" otelcol-contrib --version "$(role_default log_server otelcol otelcol_version)"
+
 # 2. Behavioral — the health_check extension endpoint answers 200. otelcol is
 #    headless, but its health_check extension (port 13133) is the running
 #    daemon's own readiness signal — the pipeline is built and started.

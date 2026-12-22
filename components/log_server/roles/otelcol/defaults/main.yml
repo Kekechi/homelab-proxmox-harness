@@ -1,11 +1,11 @@
 ---
 # otelcol-contrib version to install (pinned for reproducibility)
-otelcol_version: "0.150.1"
+otelcol_version: "0.167.0"
 
 # SHA256 checksum for the version above.
 # Get from: https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/v<version>/otelcol-contrib_<version>_checksums.txt
 # Must be updated whenever otelcol_version changes.
-otelcol_checksum: "c8ded6c8dbe38e63b63fbfb86b5eff485ba91616254b58ae21dc71d03ba1b922"
+otelcol_checksum: "2e4ef4cf8de3249834de36409ea2b58b0acc77910630a1bbc6a60f89ef92f943"
 
 # nexus_fallback (phase-keyed run parameter, NOT per-env config) is a shared,
 # intentionally un-prefixed cross-role var emitted into inventory all.vars by

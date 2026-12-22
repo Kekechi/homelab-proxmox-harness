@@ -5,6 +5,7 @@
 
 - name: Install prerequisites
   ansible.builtin.apt:
+    lock_timeout: 600
     name:
       - ca-certificates
     state: present
@@ -46,12 +47,14 @@
 
 - name: Install step-cli on all PKI hosts
   ansible.builtin.apt:
+    lock_timeout: 600
     name: step-cli
     state: present
     update_cache: true
 
 - name: Install step-ca on issuing CA only
   ansible.builtin.apt:
+    lock_timeout: 600
     name: step-ca
     state: present
   when: inventory_hostname in groups['pki_issuing_ca']

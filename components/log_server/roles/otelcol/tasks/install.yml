@@ -43,6 +43,7 @@
 
 - name: Install otelcol-contrib DEB
   ansible.builtin.apt:
+    lock_timeout: 600
     deb: "/tmp/otelcol-contrib_{{ otelcol_version }}_linux_amd64.deb"
   when: otelcol_installed_version.rc != 0 or otelcol_installed_version.stdout != otelcol_version
   notify:

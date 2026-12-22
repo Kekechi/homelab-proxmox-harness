@@ -94,6 +94,32 @@
   when: not nexus_eula_state.json.accepted
   changed_when: true
 
+# Required from 3.97. Without it Nexus turns read-only once the grace period is over.
+- name: Get the required-telemetry acknowledgement
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ nexus_http_port }}/service/rest/v1/system/mandatory-telemetry-acknowledgement"
+    method: GET
+    user: admin
+    password: "{{ lookup('env', 'NEXUS_ADMIN_PASSWORD') }}"
+    force_basic_auth: true
+    status_code: [200]
+    timeout: 60
+  register: nexus_telemetry_ack
+
+- name: Acknowledge the required telemetry
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ nexus_http_port }}/service/rest/v1/system/mandatory-telemetry-acknowledgement"
+    method: POST
+    user: admin
+    password: "{{ lookup('env', 'NEXUS_ADMIN_PASSWORD') }}"
+    force_basic_auth: true
+    body: {acknowledgement: true}
+    body_format: json
+    status_code: [204]
+    timeout: 60
+  when: not nexus_telemetry_ack.json.acknowledgement
+  changed_when: true
+
 - name: Get Nexus capabilities
   ansible.builtin.uri:
     url: "http://127.0.0.1:{{ nexus_http_port }}/service/rest/v1/capabilities"

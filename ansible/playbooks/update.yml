@@ -1,0 +1,76 @@
+---
+# Upgrade every package on a host and restart the services still running replaced files.
+# Run through `make update`, which goes host by host and runs the component's checks after
+# each one. A host that needs a reboot is reported, or rebooted with `make update REBOOT=1`.
+- name: Update packages
+  hosts: all
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Upgrade all packages
+      ansible.builtin.apt:
+        update_cache: true
+        upgrade: dist
+        lock_timeout: 600
+      register: update_apt
+
+    # A process keeps using the old copy of a replaced program or library until it restarts.
+    # Unattended updates leave these behind too, so check even when nothing was upgraded.
+    - name: Find services still running replaced files
+      ansible.builtin.shell:
+        cmd: |
+          set -o pipefail
+          grep -lE ' /(usr|opt|lib|bin|sbin)/.* \(deleted\)$' /proc/[0-9]*/maps 2>/dev/null \
+            | while IFS=/ read -r _ _ pid _; do
+                if [ "$pid" = 1 ]; then echo systemd-init; continue; fi
+                sed -nE 's#.*/([^/]+\.service)$#\1#p' "/proc/$pid/cgroup" 2>/dev/null
+              done | sort -u
+        executable: /bin/bash
+      register: update_stale
+      changed_when: false
+      failed_when: update_stale.rc not in [0, 1]
+
+    # Restarting these can cut off the host or its logins; they wait for a reboot.
+    - name: Separate the services only a reboot can refresh
+      ansible.builtin.set_fact:
+        update_restart: "{{ update_stale.stdout_lines | reject('match', update_reboot_only) | list }}"
+        update_wait: "{{ update_stale.stdout_lines | select('match', update_reboot_only) | list }}"
+      vars:
+        update_reboot_only: '^(systemd-|dbus|user@|.*getty@?)'
+
+    - name: Check whether a reboot is due
+      ansible.builtin.stat:
+        path: /var/run/reboot-required
+      register: update_reboot
+
+    - name: Decide whether to reboot now
+      ansible.builtin.set_fact:
+        update_due: "{{ update_reboot.stat.exists or update_wait | length > 0 }}"
+
+    - name: Restart services still running replaced files
+      ansible.builtin.systemd:
+        name: "{{ item }}"
+        state: restarted
+        daemon_reload: true
+      loop: "{{ update_restart }}"
+      when: not (update_due | bool and update_allow_reboot | default(false) | bool)
+
+    # Only with `make update REBOOT=1`. Waits until the host answers again.
+    - name: Reboot the host
+      ansible.builtin.reboot:
+        reboot_timeout: 600
+      when:
+        - update_due | bool
+        - update_allow_reboot | default(false) | bool
+      register: update_rebooted
+
+    - name: Hand the result to scripts/update.py
+      ansible.builtin.copy:
+        dest: "{{ update_result_file }}"
+        mode: "0600"
+        content: "{{ {'upgraded': update_apt is changed, 'rebooted': update_rebooted is changed,
+                  'restarted': [] if update_rebooted is changed else update_restart,
+                  'reboot': update_due | bool and update_rebooted is not changed} | to_json }}"
+      delegate_to: localhost
+      become: false
+      when: update_result_file is defined

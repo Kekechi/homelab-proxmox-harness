@@ -31,6 +31,8 @@
 #                   When set, the image installs qemu-guest-agent from Nexus instead
 #                   of Ubuntu's CDN — required when the Proxmox host has no direct
 #                   internet access. Leave unset for internet-connected environments.
+#                   Plain HTTP only, so it works only while Nexus has no TLS: with TLS
+#                   on, Nexus does not accept HTTP from the network.
 #
 # The template is created with NO network interface. Terraform adds the correct
 # bridge (net0) after cloning, keeping the template environment-agnostic and

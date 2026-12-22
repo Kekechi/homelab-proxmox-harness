@@ -41,8 +41,8 @@ BASE_INFRA = {
     "networks": {
         "lab": {
             "bridge": "lab",
-            "cidr":    "10.10.40.0/24",
-            "gateway": "10.10.40.1",
+            "cidr":    "192.0.2.0/24",
+            "gateway": "192.0.2.1",
             "vlan_id": None,
         }
     },
@@ -70,7 +70,7 @@ BASE_STORE = {
     "enabled":      True,
     "network":      "lab",
     "node":         "pve",
-    "ip":           "10.10.40.5",
+    "ip":           "192.0.2.5",
     "port":         9000,
     "ansible_user": "root",
     "hostname":     "object-store",
@@ -82,7 +82,7 @@ BASE_PKI = {
     "enabled": True,
     "root_ca": {
         "node":                  "pve",
-        "ip":                    "10.10.40.10/24",
+        "ip":                    "192.0.2.10/24",
         "vm_id":                 201,
         "ansible_user":          "debian",
         "hostname":              "root-ca",
@@ -90,7 +90,7 @@ BASE_PKI = {
     },
     "issuing_ca": {
         "node":                  "pve",
-        "ip":                    "10.10.40.11/24",
+        "ip":                    "192.0.2.11/24",
         "ct_id":                 202,
         "ansible_user":          "root",
         "hostname":              "issuing-ca",
@@ -101,18 +101,18 @@ BASE_DNS = {
     "enabled": True,
     "auth": {
         "node":         "pve",
-        "ip":           "10.10.40.12/24",
+        "ip":           "192.0.2.12/24",
         "ct_id":        203,
         "ansible_user": "root",
         "hostname":     "dns-auth",
     },
     "dist": {
         "node":         "pve",
-        "ip":           "10.10.40.13/24",
+        "ip":           "192.0.2.13/24",
         "ct_id":        204,
         "ansible_user": "root",
         "hostname":     "dns-dist",
-        "client_cidrs": ["10.10.10.0/24"],
+        "client_cidrs": ["198.51.100.0/24"],
     },
 }
 
@@ -120,7 +120,7 @@ BASE_DNS = {
 BASE_NEXUS = {
     "enabled":      True,
     "node":         "pve",
-    "ip":           "10.10.40.14/24",
+    "ip":           "192.0.2.14/24",
     "ct_id":        205,
     "ansible_user": "root",
     "hostname":     "nexus",
@@ -225,7 +225,7 @@ class TestValidationErrors(unittest.TestCase):
     def test_network_cidr_bare_ip(self):
         """Bare IP (no prefix) in network cidr → hard error."""
         cfg = make_cfg()
-        cfg["infrastructure"]["networks"]["lab"]["cidr"] = "10.10.40.0"
+        cfg["infrastructure"]["networks"]["lab"]["cidr"] = "192.0.2.0"
         assert_exits(self, cfg, "CIDR notation")
 
     def test_default_network_nonexistent(self):
@@ -277,19 +277,19 @@ class TestValidationErrors(unittest.TestCase):
     def test_stale_gateway_flat_service(self):
         """Flat service with 'gateway:' key → hard error."""
         cfg = make_cfg()
-        cfg["services"]["object_store"]["gateway"] = "10.10.40.1"
+        cfg["services"]["object_store"]["gateway"] = "192.0.2.1"
         assert_exits(self, cfg, "Remove 'gateway:' from service 'object_store'")
 
     def test_stale_gateway_nested_service(self):
         """Nested service sub-dict with 'gateway:' key → hard error."""
         cfg = make_cfg()
-        cfg["services"]["pki"]["root_ca"]["gateway"] = "10.10.40.1"
+        cfg["services"]["pki"]["root_ca"]["gateway"] = "192.0.2.1"
         assert_exits(self, cfg, "Remove 'gateway:' from service 'pki.root_ca'")
 
     def test_stale_gateway_nested_dns(self):
         """DNS nested sub-dict with 'gateway:' key → hard error."""
         cfg = make_cfg()
-        cfg["services"]["dns"]["auth"]["gateway"] = "10.10.40.1"
+        cfg["services"]["dns"]["auth"]["gateway"] = "192.0.2.1"
         assert_exits(self, cfg, "Remove 'gateway:' from service 'dns.auth'")
 
 
@@ -353,11 +353,11 @@ class TestTfvarsOutput(unittest.TestCase):
     def test_gateway_sourced_from_network(self):
         """Gateway values must come from network definition, not service dict."""
         cfg = make_cfg()
-        cfg["infrastructure"]["networks"]["lab"]["gateway"] = "10.10.40.254"
+        cfg["infrastructure"]["networks"]["lab"]["gateway"] = "192.0.2.254"
         out = self._tfvars(cfg)
         for svc_key in ("root_ca", "issuing_ca", "dns_auth", "dns_dist"):
             entry = self._entry(out, svc_key)
-            self.assertIn('ipv4_gateway = "10.10.40.254"', entry,
+            self.assertIn('ipv4_gateway = "192.0.2.254"', entry,
                           f"{svc_key} gateway not sourced from network")
 
     def test_multi_network_bridge_per_service(self):
@@ -366,8 +366,8 @@ class TestTfvarsOutput(unittest.TestCase):
         cfg = make_cfg()
         cfg["infrastructure"]["networks"]["lan"] = {
             "bridge":  "lan",
-            "cidr":    "10.10.10.0/24",
-            "gateway": "10.10.10.1",
+            "cidr":    "198.51.100.0/24",
+            "gateway": "198.51.100.1",
             "vlan_id": None,
         }
         cfg["infrastructure"]["default_network"] = None
@@ -380,10 +380,10 @@ class TestTfvarsOutput(unittest.TestCase):
         out = self._tfvars(cfg)
         dist = self._entry(out, "dns_dist")
         self.assertIn('bridge = "lan"', dist)
-        self.assertIn('ipv4_gateway = "10.10.10.1"', dist)
+        self.assertIn('ipv4_gateway = "198.51.100.1"', dist)
         auth = self._entry(out, "dns_auth")
         self.assertIn('bridge = "lab"', auth)
-        self.assertIn('ipv4_gateway = "10.10.40.1"', auth)
+        self.assertIn('ipv4_gateway = "192.0.2.1"', auth)
         self.assertIn('bridge = "lab"', self._entry(out, "root_ca"))
         self.assertIn('bridge = "lab"', self._entry(out, "issuing_ca"))
 
@@ -398,7 +398,7 @@ class TestTfvarsOutput(unittest.TestCase):
     def test_unknown_service_rejected(self):
         """services.<name> with no component directory is a hard error."""
         cfg = make_cfg()
-        cfg["services"]["mystery_box"] = {"enabled": True, "node": "pve", "ip": "10.10.40.99"}
+        cfg["services"]["mystery_box"] = {"enabled": True, "node": "pve", "ip": "192.0.2.99"}
         with self.assertRaises(SystemExit) as cm:
             silence_stderr(lambda: gen.validate_schema(cfg))
         self.assertIn("mystery_box", str(cm.exception.code))
@@ -429,18 +429,18 @@ class TestInventoryOutput(unittest.TestCase):
     def test_dns_dist_gets_acl_inputs(self):
         """The generator hands over facts; the role computes the ACL from them."""
         v = self._dist_vars(make_cfg())
-        self.assertEqual(v["pdns_dnsdist_network_cidr"], "10.10.40.0/24")
-        self.assertEqual(v["pdns_dnsdist_client_cidrs"], ["10.10.10.0/24"])
-        self.assertEqual(v["pdns_recursor_address"], "10.10.40.12")  # sibling instance
+        self.assertEqual(v["pdns_dnsdist_network_cidr"], "192.0.2.0/24")
+        self.assertEqual(v["pdns_dnsdist_client_cidrs"], ["198.51.100.0/24"])
+        self.assertEqual(v["pdns_recursor_address"], "192.0.2.12")  # sibling instance
         self.assertNotIn("pdns_dnsdist_acl_cidrs", v)
 
     def test_dns_dist_network_cidr_follows_its_network(self):
         """{network_cidr} is dns.dist's own network, not the default one."""
         cfg = make_cfg()
         cfg["infrastructure"]["networks"]["lan"] = {
-            "bridge": "lan", "cidr": "10.10.10.0/24", "gateway": "10.10.10.1", "vlan_id": None}
+            "bridge": "lan", "cidr": "198.51.100.0/24", "gateway": "198.51.100.1", "vlan_id": None}
         cfg["services"]["dns"]["dist"]["network"] = "lan"
-        self.assertEqual(self._dist_vars(cfg)["pdns_dnsdist_network_cidr"], "10.10.10.0/24")
+        self.assertEqual(self._dist_vars(cfg)["pdns_dnsdist_network_cidr"], "198.51.100.0/24")
 
     def test_dns_dist_no_client_cidrs(self):
         """client_cidrs omitted -> the manifest default (empty list), still emitted."""
@@ -473,8 +473,8 @@ class TestInventoryOutput(unittest.TestCase):
 class TestResolveNetwork(unittest.TestCase):
 
     NETWORKS = {
-        "lab": {"bridge": "lab", "cidr": "10.10.40.0/24", "gateway": "10.10.40.1"},
-        "lan": {"bridge": "lan", "cidr": "10.10.10.0/24", "gateway": "10.10.10.1"},
+        "lab": {"bridge": "lab", "cidr": "192.0.2.0/24", "gateway": "192.0.2.1"},
+        "lan": {"bridge": "lan", "cidr": "198.51.100.0/24", "gateway": "198.51.100.1"},
     }
 
     def test_explicit_network_field(self):
@@ -557,7 +557,7 @@ class TestCapabilities(unittest.TestCase):
         services = {
             "object_store": copy.deepcopy(BASE_STORE),
             "pki": BASE_PKI, "dns": BASE_DNS, "nexus": BASE_NEXUS,
-            "log_server": {"enabled": True, "node": "pve", "ip": "10.10.40.16/24",
+            "log_server": {"enabled": True, "node": "pve", "ip": "192.0.2.16/24",
                            "ct_id": 206, "ansible_user": "root", "hostname": "log-server"},
         }
         services["object_store"]["enabled"] = False
@@ -602,12 +602,12 @@ class TestCapabilities(unittest.TestCase):
         group_vars, _ = self._resolved(cfg)
         self.assertNotIn("pdns_dnsdist_dnstap_enabled", group_vars.get("dns_dist", {}))
         services = copy.deepcopy(cfg["services"])
-        services["log_server"] = {"enabled": True, "node": "pve", "ip": "10.10.40.16/24",
+        services["log_server"] = {"enabled": True, "node": "pve", "ip": "192.0.2.16/24",
                                   "ct_id": 206, "ansible_user": "root", "hostname": "log-server"}
         cfg2 = make_cfg(services=services)
         group_vars2, core_vars2 = self._resolved(cfg2)
         self.assertTrue(group_vars2["dns_dist"]["pdns_dnsdist_dnstap_enabled"])
-        self.assertEqual(core_vars2["common_log_server_address"], "10.10.40.16")
+        self.assertEqual(core_vars2["common_log_server_address"], "192.0.2.16")
 
     def test_core_apt_source_default_empty(self):
         """nexus disabled → nexus_apt_proxy defaults to "" (falsy) in all.vars."""
@@ -640,8 +640,8 @@ def make_component(vars_a, *, config_a=None, provides_a=None):
 class TestSelfConfigEngine(unittest.TestCase):
 
     BLK = {"enabled": True,
-           "a": {"node": "pve", "ip": "10.10.40.30/24"},
-           "b": {"node": "pve", "ip": "10.10.40.31/24"}}
+           "a": {"node": "pve", "ip": "192.0.2.30/24"},
+           "b": {"node": "pve", "ip": "192.0.2.31/24"}}
 
     def _render(self, vars_a, **fields):
         import copy
@@ -668,9 +668,9 @@ class TestSelfConfigEngine(unittest.TestCase):
             "name": "a.{domain}", "net": "{network_cidr}", "peer": "{b.ip}",
         }, tls=True, fqdn="a.example.com")
         self.assertEqual(out, {
-            "url": "https://a.example.com:9000", "bare": "10.10.40.30",
-            "cidr": "10.10.40.30/24", "name": "a.test.example.com",
-            "net": "10.10.40.0/24", "peer": "10.10.40.31"})
+            "url": "https://a.example.com:9000", "bare": "192.0.2.30",
+            "cidr": "192.0.2.30/24", "name": "a.test.example.com",
+            "net": "192.0.2.0/24", "peer": "192.0.2.31"})
 
     def test_unset_optional_field_yields_no_var(self):
         self.assertEqual(self._render({"w": "{fqdn}", "x": "{b.fqdn}", "y": "u-{fqdn}"}), {})
@@ -729,7 +729,7 @@ class TestSelfConfigEngine(unittest.TestCase):
     def test_splunk_self_vars(self):
         """splunk is disabled in the golden fixture — cover its mapping here."""
         import yaml
-        svc = {"enabled": True, "node": "pve", "ip": "10.10.40.17/24", "vm_id": 217,
+        svc = {"enabled": True, "node": "pve", "ip": "192.0.2.17/24", "vm_id": 217,
                "cloud_init_template_id": 9002, "fqdn": "splunk.example.com", "tls": True}
         inv = yaml.safe_load(gen.gen_inventory(make_cfg(services={"splunk": svc}), "sandbox"))
         self.assertEqual(inv["all"]["children"]["splunk"]["vars"],
@@ -909,7 +909,7 @@ class TestStateStore(unittest.TestCase):
     def test_endpoint_follows_tls(self):
         cfg = make_cfg()
         out = gen.gen_envrc(cfg, "sandbox")
-        self.assertIn('export S3_ENDPOINT="http://10.10.40.5:9000"', out)
+        self.assertIn('export S3_ENDPOINT="http://192.0.2.5:9000"', out)
         self.assertNotIn("AWS_CA_BUNDLE", out)
         cfg["services"]["object_store"]["tls"] = True
         out = gen.gen_envrc(cfg, "sandbox")

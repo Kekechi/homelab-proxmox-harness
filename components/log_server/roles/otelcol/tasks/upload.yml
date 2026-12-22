@@ -1,0 +1,10 @@
+---
+# Entry point for upload-artifacts.yml: the pinned file goes into the Nexus raw repo.
+- name: Upload the pinned otelcol-contrib DEB
+  ansible.builtin.include_role:
+    name: artifact_upload
+  vars:
+    artifact_upload_repo: "{{ otelcol_artifact_repo.name }}"
+    artifact_upload_filename: "{{ otelcol_deb_filename }}"
+    artifact_upload_url: "{{ otelcol_upstream_url }}"
+    artifact_upload_checksum: "sha256:{{ otelcol_checksum }}"

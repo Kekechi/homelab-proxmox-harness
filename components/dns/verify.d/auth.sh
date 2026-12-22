@@ -4,6 +4,7 @@
 # Reuses in-role verify.yml logic (API health + zone presence + dig).
 set -uo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/../../../scripts/verify/lib.sh" "dns-auth"
+SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 GROUP="dns_auth"
 hdr
 
@@ -35,6 +36,20 @@ rcode="$(rssh "$GROUP" \
    curl -s -o /dev/null -w "%{http_code}" -H "X-API-Key: $K" \
      http://127.0.0.1:8082/api/v1/servers/localhost' 2>/dev/null)"
 assert "recursor API health returns 200" "200" "$rcode"
+
+# The running daemons are from the configured release series.
+aver="$(rssh "$GROUP" \
+  'K=$(grep -h "^api-key=" /etc/powerdns/pdns.conf | cut -d= -f2-); \
+   curl -s -H "X-API-Key: $K" http://127.0.0.1:8081/api/v1/servers/localhost' 2>/dev/null \
+  | python3 "${SELF_DIR}/series.py" live)"
+rver="$(rssh "$GROUP" \
+  'K=$(awk "/^  api_key:/{print \$2}" /etc/powerdns/recursor.yml | tr -d "\""); \
+   curl -s -H "X-API-Key: $K" http://127.0.0.1:8082/api/v1/servers/localhost' 2>/dev/null \
+  | python3 "${SELF_DIR}/series.py" live)"
+assert "running auth is from the configured series" \
+    "$(python3 "${SELF_DIR}/series.py" expected "$INVENTORY_FILE" "$GROUP" pdns_auth_recursor_auth_apt_repo)" "$aver"
+assert "running recursor is from the configured series" \
+    "$(python3 "${SELF_DIR}/series.py" expected "$INVENTORY_FILE" "$GROUP" pdns_auth_recursor_recursor_apt_repo)" "$rver"
 
 # 4. Behavioral — the Recursor actually resolves the internal zone SOA and an
 #    external name (proves the auth-zone forward AND upstream recursion work).
