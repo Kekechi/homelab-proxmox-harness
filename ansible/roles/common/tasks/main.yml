@@ -285,10 +285,13 @@
     update_cache: true
     lock_timeout: 600
 
-- name: Upgrade all packages to latest (catches newly-released packages on day-2)
+# First setup only, so a new host starts current. After that, `make update` upgrades hosts one
+# at a time with checks; a deploy must not upgrade a host as a side effect.
+- name: Upgrade all packages on first setup
   ansible.builtin.apt:
     upgrade: dist
     lock_timeout: 600
+  when: not common_auto_updates_stat.stat.exists
 
 - name: Install base packages
   ansible.builtin.apt:

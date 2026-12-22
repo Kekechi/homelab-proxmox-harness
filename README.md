@@ -213,6 +213,7 @@ Full walkthrough: [`docs/guides/deployment-guide.md`](docs/guides/deployment-gui
 | Doc | Contents |
 |---|---|
 | [`deployment-guide.md`](docs/guides/deployment-guide.md) | Phased sandbox deployment (5 phases) |
+| [`updating-hosts.md`](docs/guides/updating-hosts.md) | Automatic security updates and `make update` |
 | [`pki-setup.md`](docs/guides/pki-setup.md) | Two-tier CA initialization and cert lifecycle |
 | [`splunk-setup.md`](docs/guides/splunk-setup.md) | Splunk Enterprise and OTel wiring |
 | [`trust-root-ca.md`](docs/guides/trust-root-ca.md) | Installing internal root CA on workstations |
