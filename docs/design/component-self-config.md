@@ -128,8 +128,9 @@ Gates: each slice passes `test-golden.py` (only the expected diff), `test-genera
   undeclared field.
 
 ## Implementation notes
-Slices 1–6 landed 2026-12-21; the sandbox cold rebuild is still outstanding. What the
-record left open or implementation changed:
+Implemented and verified 2026-12-21: sandbox built from nothing, `make verify-all` green, and
+the live dnsdist ACL followed a `client_cidrs` change both ways. What the record left open or
+implementation changed:
 - **#3/#4 CA hostname.** "Derived once" needed one more reference form: `provides:`
   templates accept `{vars.<name>}`, one of the instance's own rendered `vars:`.
 - **#5 Leftover files.** Ansible lets `inventory/group_vars/` override inline group vars, so
