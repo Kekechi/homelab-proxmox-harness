@@ -229,7 +229,7 @@
   changed_when: true
   no_log: true
 
-- name: "Create APT proxy repos (flat: false)"
+- name: Create APT proxy repos
   ansible.builtin.include_tasks: _create_repo.yml
   vars:
     repo_name: "{{ item.name }}"
@@ -252,39 +252,8 @@
         autoBlock: true
       apt:
         distribution: "{{ item.distribution }}"
-        flat: false
-# 'flat:' is optional in config — filter via a defined-guard so entries without
-# the key select cleanly (newer Jinja2 raises on rejectattr over a missing key).
-  loop: "{{ (nexus_apt_proxy_repos | rejectattr('flat', 'defined') | list)
-            + (nexus_apt_proxy_repos | selectattr('flat', 'defined') | rejectattr('flat', 'sameas', true) | list) }}"
-  loop_control:
-    label: "{{ item.name }}"
-
-- name: "Create APT proxy repos (flat: true)"
-  ansible.builtin.include_tasks: _create_repo.yml
-  vars:
-    repo_name: "{{ item.name }}"
-    repo_type: apt/proxy
-    repo_body:
-      name: "{{ item.name }}"
-      online: true
-      storage:
-        blobStoreName: default
-        strictContentTypeValidation: true
-      proxy:
-        remoteUrl: "{{ item.remote_url }}"
-        contentMaxAge: 1440
-        metadataMaxAge: 1440
-      negativeCache:
-        enabled: true
-        timeToLive: 1440
-      httpClient:
-        blocked: false
-        autoBlock: true
-      apt:
-        distribution: "{{ item.distribution }}"
-        flat: true
-  loop: "{{ nexus_apt_proxy_repos | selectattr('flat', 'defined') | selectattr('flat', 'sameas', true) | list }}"
+        flat: "{{ item.flat | default(false) }}"
+  loop: "{{ nexus_all_apt_repos }}"
   loop_control:
     label: "{{ item.name }}"
 
@@ -385,7 +354,6 @@
         blobStoreName: default
         strictContentTypeValidation: true
         writePolicy: allow
-  loop: "{{ nexus_raw_hosted_repos | default([]) }}"
+  loop: "{{ nexus_all_artifact_repos }}"
   loop_control:
     label: "{{ item.name }}"
-  when: nexus_raw_hosted_repos | default([]) | length > 0

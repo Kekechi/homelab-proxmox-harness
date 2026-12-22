@@ -21,7 +21,7 @@
     group: root
     mode: "0644"
 
-- name: Add DNSdist 2.1 APT repository (direct)
+- name: Add DNSdist APT repository (upstream, or via the Nexus proxy once it is up)
   ansible.builtin.copy:
     dest: /etc/apt/sources.list.d/dnsdist-21.sources
     owner: root
@@ -29,25 +29,11 @@
     mode: "0644"
     content: |
       Types: deb
-      URIs: https://repo.powerdns.com/debian
-      Suites: trixie-dnsdist-21
+      URIs: {{ (nexus_apt_proxy ~ '/repository/' ~ pdns_dnsdist_apt_repo.name ~ '/')
+                if (common_nexus_reachable | default(false) | bool) else pdns_dnsdist_apt_repo.remote_url }}
+      Suites: {{ pdns_dnsdist_apt_repo.distribution }}
       Components: main
       Signed-By: /etc/apt/keyrings/dnsdist-21-pub.asc
-  when: not (common_nexus_reachable | default(false) | bool)
-
-- name: Add DNSdist 2.1 APT repository (via Nexus proxy)
-  ansible.builtin.copy:
-    dest: /etc/apt/sources.list.d/dnsdist-21.sources
-    owner: root
-    group: root
-    mode: "0644"
-    content: |
-      Types: deb
-      URIs: {{ nexus_apt_proxy }}/repository/apt-proxy-dnsdist-21/
-      Suites: trixie-dnsdist-21
-      Components: main
-      Signed-By: /etc/apt/keyrings/dnsdist-21-pub.asc
-  when: common_nexus_reachable | default(false) | bool
 
 - name: Write APT pin to prefer DNSdist package from vendor repo
   ansible.builtin.copy:

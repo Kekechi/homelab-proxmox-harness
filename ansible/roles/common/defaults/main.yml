@@ -19,9 +19,11 @@ common_internal_hosts: []
 # internet. On a cold start (Nexus not deployed yet) `common` probes Nexus and,
 # if it is unreachable, falls back to the upstream Debian mirror so apt still
 # works. The Nexus-proxied sources are only used once Nexus actually answers.
-common_debian_suite: trixie
-common_debian_upstream_uri: "http://deb.debian.org/debian"
-common_debian_security_uri: "http://deb.debian.org/debian-security"
+# Base repos, specified in ansible/core.yml; upstream and proxied sources both follow them.
+common_debian_apt_repos:
+  - "{{ apt_repo_debian }}"
+  - "{{ apt_repo_debian_updates }}"
+  - "{{ apt_repo_debian_security }}"
 # Nexus health endpoint used for the reachability probe (path under nexus_apt_proxy).
 common_nexus_status_path: "/service/rest/v1/status"
 common_nexus_probe_timeout: 5

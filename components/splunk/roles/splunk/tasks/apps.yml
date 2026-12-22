@@ -11,7 +11,7 @@
 
 - name: Download Splunk MCP Server app from Nexus
   ansible.builtin.get_url:
-    url: "{{ nexus_apt_proxy }}/repository/splunk/{{ splunk_app_mcp_filename }}"
+    url: "{{ nexus_apt_proxy }}/repository/{{ splunk_artifact_repo.name }}/{{ splunk_app_mcp_filename }}"
     dest: "/tmp/{{ splunk_app_mcp_filename }}"
     checksum: "{{ splunk_app_mcp_checksum }}"
     mode: "0644"
@@ -22,7 +22,7 @@
 
 - name: Download Splunk AI Toolkit app from Nexus
   ansible.builtin.get_url:
-    url: "{{ nexus_apt_proxy }}/repository/splunk/{{ splunk_app_aitoolkit_filename }}"
+    url: "{{ nexus_apt_proxy }}/repository/{{ splunk_artifact_repo.name }}/{{ splunk_app_aitoolkit_filename }}"
     dest: "/tmp/{{ splunk_app_aitoolkit_filename }}"
     checksum: "{{ splunk_app_aitoolkit_checksum }}"
     mode: "0644"

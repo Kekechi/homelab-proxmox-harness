@@ -117,23 +117,14 @@
             group: root
             mode: "0644"
             content: |
+              {% for repo in common_debian_apt_repos %}
               Types: deb
-              URIs: {{ nexus_apt_proxy }}/repository/apt-proxy-trixie/
-              Suites: {{ common_debian_suite }}
+              URIs: {{ nexus_apt_proxy }}/repository/{{ repo.name }}/
+              Suites: {{ repo.distribution }}
               Components: main contrib non-free non-free-firmware
               Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
 
-              Types: deb
-              URIs: {{ nexus_apt_proxy }}/repository/apt-proxy-trixie-updates/
-              Suites: {{ common_debian_suite }}-updates
-              Components: main contrib non-free non-free-firmware
-              Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
-
-              Types: deb
-              URIs: {{ nexus_apt_proxy }}/repository/apt-proxy-trixie-security/
-              Suites: {{ common_debian_suite }}-security
-              Components: main contrib non-free non-free-firmware
-              Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
+              {% endfor %}
 
         - name: Configure Nexus APT credentials
           ansible.builtin.copy:
@@ -154,14 +145,14 @@
           ansible.builtin.find:
             paths: /etc/apt/sources.list.d
             patterns: "*.sources"
-            contains: '^URIs: https?://[^/\s]+/repository/apt-proxy-'
+            contains: '^URIs: https?://[^/\s]+/repository/'
           register: common_nexus_sources
 
         - name: Point existing Nexus-proxied sources at the current Nexus address
           ansible.builtin.replace:
             path: "{{ item.path }}"
-            regexp: '^URIs: https?://[^/\s]+/repository/apt-proxy-'
-            replace: "URIs: {{ nexus_apt_proxy }}/repository/apt-proxy-"
+            regexp: '^URIs: https?://[^/\s]+/repository/'
+            replace: "URIs: {{ nexus_apt_proxy }}/repository/"
           loop: "{{ common_nexus_sources.files }}"
           loop_control:
             label: "{{ item.path }}"
@@ -185,17 +176,14 @@
             group: root
             mode: "0644"
             content: |
+              {% for repo in common_debian_apt_repos %}
               Types: deb
-              URIs: {{ common_debian_upstream_uri }}
-              Suites: {{ common_debian_suite }} {{ common_debian_suite }}-updates
+              URIs: {{ repo.remote_url }}
+              Suites: {{ repo.distribution }}
               Components: main contrib non-free non-free-firmware
               Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
 
-              Types: deb
-              URIs: {{ common_debian_security_uri }}
-              Suites: {{ common_debian_suite }}-security
-              Components: main contrib non-free non-free-firmware
-              Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
+              {% endfor %}
 
         - name: Remove Nexus-proxied sources + creds while falling back to upstream
           ansible.builtin.file:

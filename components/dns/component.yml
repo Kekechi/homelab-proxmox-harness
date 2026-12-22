@@ -12,6 +12,21 @@ instances:
                  dns_name, dns_ttl, dns_aliases, dns]
       defaults:
         hostname: dns-auth
+        # Versioned together with the role: a bump changes both, in one commit.
+        apt_repo_auth:
+          name: apt-proxy-powerdns-trixie-auth-50
+          remote_url: "https://repo.powerdns.com/debian"
+          distribution: trixie-auth-50
+        apt_repo_recursor:
+          name: apt-proxy-powerdns-trixie-rec-54
+          remote_url: "https://repo.powerdns.com/debian"
+          distribution: trixie-rec-54
+    vars:
+      pdns_auth_recursor_auth_apt_repo: "{apt_repo_auth}"
+      pdns_auth_recursor_recursor_apt_repo: "{apt_repo_recursor}"
+    provides:
+      - {capability: apt.repo, value: "{apt_repo_auth}"}
+      - {capability: apt.repo, value: "{apt_repo_recursor}"}
     consumes:
       # Reverse direction, load-bearing: the zone is templated from whatever
       # enabled components exist (public and private alike).
@@ -26,14 +41,24 @@ instances:
       defaults:
         hostname: dns-dist
         client_cidrs: []
+        apt_repo_dnsdist:
+          name: apt-proxy-powerdns-trixie-dnsdist-21
+          remote_url: "https://repo.powerdns.com/debian"
+          distribution: trixie-dnsdist-21
+        artifact_repo_dns_collector:
+          name: raw-hosted-dns-collector
     vars:
       # Facts only — the role computes the effective ACL from the two CIDR vars.
       pdns_recursor_address: "{auth.ip}"
       pdns_dnsdist_network_cidr: "{network_cidr}"
       pdns_dnsdist_client_cidrs: "{client_cidrs}"
+      pdns_dnsdist_apt_repo: "{apt_repo_dnsdist}"
+      dns_collector_artifact_repo: "{artifact_repo_dns_collector}"
     provides:
       - capability: dns.resolver
         value: "{ip}" # the single advertised resolver (DHCP / TF dns_servers)
+      - {capability: apt.repo, value: "{apt_repo_dnsdist}"}
+      - {capability: artifact.repo, value: "{artifact_repo_dns_collector}"}
     consumes:
       dns_collector_syslog_endpoint:
         capability: syslog.target

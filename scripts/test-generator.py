@@ -125,16 +125,6 @@ BASE_NEXUS = {
     "ansible_user": "root",
     "hostname":     "nexus",
     "network":      "lab",
-    # the IaC-required repo set (the nexus role asserts it)
-    "apt_proxy_repos": [
-        {"name": "apt-proxy-trixie", "remote_url": "http://deb.example.org/debian", "distribution": "trixie"},
-        {"name": "apt-proxy-trixie-security", "remote_url": "http://sec.example.org/debian-security", "distribution": "trixie-security"},
-        {"name": "apt-proxy-trixie-updates", "remote_url": "http://deb.example.org/debian", "distribution": "trixie-updates"},
-        {"name": "apt-proxy-smallstep", "remote_url": "https://pkg.example.org/stable/debian", "distribution": "debs", "flat": True},
-        {"name": "apt-proxy-powerdns-auth-50", "remote_url": "https://repo.example.org/debian", "distribution": "trixie-auth-50"},
-        {"name": "apt-proxy-powerdns-rec-54", "remote_url": "https://repo.example.org/debian", "distribution": "trixie-rec-54"},
-        {"name": "apt-proxy-dnsdist-21", "remote_url": "https://repo.example.org/debian", "distribution": "trixie-dnsdist-21"},
-    ],
 }
 
 
@@ -743,7 +733,8 @@ class TestSelfConfigEngine(unittest.TestCase):
                "cloud_init_template_id": 9002, "fqdn": "splunk.example.com", "tls": True}
         inv = yaml.safe_load(gen.gen_inventory(make_cfg(services={"splunk": svc}), "sandbox"))
         self.assertEqual(inv["all"]["children"]["splunk"]["vars"],
-                         {"splunk_tls_enabled": True, "splunk_domain": "splunk.example.com"})
+                         {"splunk_tls_enabled": True, "splunk_domain": "splunk.example.com",
+                          "splunk_artifact_repo": {"name": "raw-hosted-splunk"}})
 
 
 class TestCoreManifest(unittest.TestCase):
