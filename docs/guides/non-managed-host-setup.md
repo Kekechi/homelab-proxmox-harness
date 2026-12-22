@@ -196,7 +196,8 @@ Step 2 (CA trust) must be completed before using the HTTPS endpoint.
 | Phase 2–4 | `http://<nexus-ip>:8081` | Before TLS is issued for Nexus |
 | Phase 5+ | `https://<nexus-fqdn>:8443` | After `make ansible-nexus` TLS pass |
 
-Use the HTTP URL if Nexus TLS is not yet deployed. Switch to HTTPS after Phase 5 — the
+Use the HTTP URL if Nexus TLS is not yet deployed. Switch to HTTPS at Phase 5: the HTTP
+port listens on loopback only once Nexus has TLS, so the old URL stops working. The
 internal root CA must be trusted (Step 2) before the HTTPS URL will work.
 
 ### APT credentials

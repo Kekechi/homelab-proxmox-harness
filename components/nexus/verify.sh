@@ -56,6 +56,11 @@ if [[ "$(cfg services.nexus.tls)" == "True" ]]; then
     assert "HTTPS front end validates against the internal root CA" "200" "$tcode"
     timer="$(rssh "$GROUP" 'systemctl is-active cert-renewer@nginx.timer' 2>/dev/null)"
     assert "cert renewal timer is active" "active" "$timer"
+
+    # With TLS on, plain HTTP must stay on loopback. The ok marker keeps a failed
+    # ssh or ss from reading as "nothing exposed".
+    exposed="$(rssh "$GROUP" 'l=$(ss -Hltn) && echo "$l" | awk "\$4 ~ /:(8081|5001)\$/ && \$4 !~ /127\.0\.0\.1/ {print \$4}" && echo ok' 2>/dev/null | xargs)"
+    assert "plain-HTTP listeners are loopback only" "ok" "$exposed"
 fi
 
 verify_summary
