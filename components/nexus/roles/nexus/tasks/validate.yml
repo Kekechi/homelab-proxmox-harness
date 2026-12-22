@@ -23,6 +23,18 @@
       or a component's apt.repo) needs name, remote_url and distribution (strings), and
       flat, if set, must be true or false. Each artifact repo needs a name.
 
+- name: Assert repository entries carry no unknown keys
+  ansible.builtin.assert:
+    that: nexus_repo_unknown_keys | length == 0
+    fail_msg: >-
+      Unknown keys in a Nexus repository entry: {{ nexus_repo_unknown_keys | join(', ') }}.
+      An apt repo takes name, remote_url, distribution and flat; an artifact repo takes name.
+      A mistyped key in a config override lands here instead of being ignored.
+  vars:
+    nexus_repo_unknown_keys: >-
+      {{ ((nexus_all_apt_repos | map('list') | flatten | difference(['name', 'remote_url', 'distribution', 'flat']))
+          + (nexus_all_artifact_repos | map('list') | flatten | difference(['name']))) | unique | sort }}
+
 - name: Assert no repository name is used twice
   ansible.builtin.assert:
     that: nexus_repo_duplicates | length == 0
