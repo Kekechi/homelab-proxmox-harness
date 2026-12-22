@@ -2,7 +2,12 @@
 minio_data_dir: /var/lib/minio/data
 minio_port: 9000
 minio_console_port: 9001
-minio_checksum: "7c5bd8512c6e966455b1d198209358b2d191c77a83ab377c4073281065fb855f"  # From https://dl.min.io/server/minio/release/linux-amd64/minio.sha256sum
+# INTERIM: upstream archived the open-source server and dl.min.io returns 410.
+# This is the last release published with binaries, now fetched from GitHub. It
+# gets no security updates — the state backend needs a maintained replacement.
+minio_version: "RELEASE.2025-09-07T16-13-09Z"
+minio_download_url: "https://github.com/minio/minio/releases/download/{{ minio_version }}/minio.linux-amd64.{{ minio_version }}"
+minio_checksum: "7c5bd8512c6e966455b1d198209358b2d191c77a83ab377c4073281065fb855f"  # <download_url>.sha256sum
 
 # TLS configuration (via step-ca JWK provisioner)
 # minio_tls_enabled, minio_domain, and minio_ca_url are propagated from config/<env>.yml

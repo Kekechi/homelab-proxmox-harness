@@ -6,8 +6,8 @@
       - minio_checksum | length > 0
     fail_msg: >
       minio_checksum must be set before running this role.
-      Get the current SHA256 from: https://dl.min.io/server/minio/release/linux-amd64/minio.sha256sum
-      Set it in ansible/roles/minio/defaults/main.yml or as an extra variable.
+      Get it from {{ minio_download_url }}.sha256sum and set it in the minio role's
+      defaults/main.yml or as an extra variable.
 
 - name: Verify MINIO_ROOT_USER env var is set
   ansible.builtin.assert:
@@ -46,7 +46,7 @@
 
 - name: Download MinIO binary
   ansible.builtin.get_url:
-    url: "https://dl.min.io/server/minio/release/linux-amd64/minio"
+    url: "{{ minio_download_url }}"
     dest: /usr/local/bin/minio
     mode: "0755"
     checksum: "sha256:{{ minio_checksum }}"
