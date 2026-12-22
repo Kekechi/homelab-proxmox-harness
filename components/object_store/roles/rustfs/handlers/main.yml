@@ -3,7 +3,7 @@
   ansible.builtin.systemd:
     daemon_reload: true
 
-- name: Restart minio
+- name: Restart rustfs
   ansible.builtin.systemd:
-    name: minio
+    name: rustfs
     state: restarted

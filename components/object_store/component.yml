@@ -1,0 +1,44 @@
+name: object_store
+description: S3 object store — Terraform state backend + log archive
+order: 10
+
+instances:
+  object_store:
+    kind: none # outside the TF graph: it stores the TF state (bootstrap paradox)
+    # 2 GB is upstream's documented minimum. Disk: docs/design/object-store.md #14.
+    resources: {cores: 1, memory_mb: 2048, disk_gb: 50}
+    config:
+      required: [node, ip]
+      optional: [port, ansible_user, hostname, resources, fqdn, tls, network, mac,
+                 dns_name, dns_ttl, dns_aliases, dns]
+      defaults:
+        port: 9000
+        hostname: object-store
+        ansible_user: root
+        tls: false
+    vars:
+      rustfs_port: "{port}"
+      rustfs_tls_enabled: "{tls}"
+      rustfs_domain: "{fqdn}"
+    provides:
+      - capability: s3.endpoint
+        value: "http://{ip}:{port}"
+        value_tls: "https://{fqdn}:{port}"
+    consumes:
+      rustfs_ca_url: {capability: ca.url, optional: true} # TLS cert issuance once PKI exists
+      rustfs_jwk_provisioner: {capability: ca.jwk_provisioner, optional: true}
+
+bootstrap: bootstrap.sh # creates the state bucket + its scoped key
+
+ansible:
+  playbook: playbook.yml
+
+env:
+  header: "Object store credentials — root pair for Ansible/bootstrap, scoped pair for Terraform state"
+  vars:
+    - {name: S3_ROOT_USER, comment: "object store root/admin access key"}
+    - {name: S3_ROOT_PASSWORD, comment: "object store root/admin secret key"}
+    - {name: S3_ACCESS_KEY, comment: "scoped key (tfstate bucket only) — written by bootstrap"}
+    - {name: S3_SECRET_KEY, comment: "scoped secret — written by bootstrap"}
+
+placeholder: CHANGE_ME

@@ -39,6 +39,7 @@ hdr()  { printf '%s== verify-%s ==%s\n' "$_c_cyn" "$_SVC" "$_c_rst"; }
 pass() { printf '  %s[PASS]%s %s\n' "$_c_grn" "$_c_rst" "$*"; }
 fail() { printf '  %s[FAIL]%s %s\n' "$_c_red" "$_c_rst" "$*"; _FAILS=$((_FAILS+1)); }
 skip() { printf '  %s[SKIP]%s %s\n' "$_c_yel" "$_c_rst" "$*"; }
+warn() { printf '  %s[WARN]%s %s\n' "$_c_yel" "$_c_rst" "$*"; }  # visible, does not fail the gate
 info() { printf '  %s[ .. ]%s %s\n' "$_c_cyn" "$_c_rst" "$*"; }
 
 # assert <description> <expected> <actual> — pass iff expected == actual.

@@ -87,7 +87,7 @@ def _derive_dns_records(svcs: dict) -> list[dict]:
         if not isinstance(svc, dict):
             continue
         if "ip" in svc:
-            # Flat service (e.g. minio)
+            # Flat service (single instance)
             _append(svc, svc_name)
         else:
             # Nested service (e.g. pki.root_ca, dns.auth)

@@ -1,7 +1,7 @@
 # Ansible vault file — for project secrets that cannot live in .envrc.
 #
-# MinIO credentials (minio_root_user / minio_root_password) have moved to .envrc.
-# The minio role reads them via lookup('env', 'MINIO_ROOT_USER') at runtime.
+# Object store credentials live in .envrc, not here.
+# The rustfs role reads them via lookup('env', 'S3_ROOT_USER') at runtime.
 #
 # Use this file for future secrets that Ansible roles need encrypted at rest
 # (e.g. external API keys, TLS certificates, SMTP passwords).

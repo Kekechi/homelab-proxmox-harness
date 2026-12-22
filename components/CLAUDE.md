@@ -57,8 +57,8 @@ Key rules:
 
 ```yaml
     vars:
-      minio_domain: "{fqdn}"           # text, unset optional field → no var at all
-      minio_tls_enabled: "{tls}"       # a lone reference keeps its type (bool/list/map)
+      rustfs_domain: "{fqdn}"           # text, unset optional field → no var at all
+      rustfs_tls_enabled: "{tls}"      # a lone reference keeps its type (bool/list/map)
       pdns_recursor_address: "{auth.ip}"  # sibling instance of the SAME component
 ```
 

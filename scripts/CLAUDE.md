@@ -81,7 +81,7 @@ preserved `test-golden.py` byte-identically.
 ## loop/ — destroy→rebuild verification harness
 
 See `docs/design/deployment-automation-overhaul.md` and the loop scripts'
-headers. `make loop-teardown|loop-minio|loop-secrets`; `scripts/loop/run.sh`
+headers. `make loop-teardown|loop-store|loop-secrets`; `scripts/loop/run.sh`
 drives a full cycle. Sandbox only; teardown preserves qemu VMs by default as a
 conservative choice (a full `--include-vms` wipe also destroys the offline root
 CA and regenerates the whole trust chain). The token *can* re-clone the VM

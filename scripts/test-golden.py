@@ -58,10 +58,10 @@ FIXTURE = {
     },
     "services": {
         # tls: True exercises the production-representative HTTPS state-backend path
-        # (https MINIO_ENDPOINT + AWS_CA_BUNDLE + cert-SAN wiring). The generator's
+        # (https S3_ENDPOINT + AWS_CA_BUNDLE + cert-SAN wiring). The generator's
         # http-scheme branch is still covered by the live sandbox config (tls:false).
-        "minio": {"enabled": True, "node": "n1", "ip": "10.20.30.10", "port": 9000, "ansible_user": "root",
-                  "hostname": "minio-server", "fqdn": "minio.lab.example.com", "tls": True, "network": "lab"},
+        "object_store": {"enabled": True, "node": "n1", "ip": "10.20.30.10", "port": 9000, "ansible_user": "root",
+                  "hostname": "object-store", "fqdn": "object-store.lab.example.com", "tls": True, "network": "lab"},
         "pki": {
             "enabled": True,
             "root_ca": {"node": "n1", "ip": "10.20.30.11/24", "vm_id": 311, "ansible_user": "debian",

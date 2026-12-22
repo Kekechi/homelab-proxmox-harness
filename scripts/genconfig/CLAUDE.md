@@ -41,7 +41,7 @@ Don't read the whole package to make a small change — use the routing table.
 
 Cross-component reaches are GONE from the emitters: values arrive via each
 manifest's `consumes:` (resolved in `capabilities.py`) — e.g.
-`otelcol_minio_endpoint` ← `s3.endpoint`, `dns_collector_syslog_endpoint` ←
+`otelcol_s3_endpoint` ← `s3.endpoint`, `dns_collector_syslog_endpoint` ←
 `syslog.target`, `dns_records` ← `dns.record` (many), all.vars'
 `nexus_apt_proxy`/`common_log_server_address` ← `CORE_CONSUMES`.
 `_derive_dns_records` (helpers) still feeds both the

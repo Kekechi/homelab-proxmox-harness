@@ -1,0 +1,25 @@
+[Unit]
+Description=RustFS TLS certificate self-heal renewer
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# Renewal activity + failures land in the journal under this identifier, which
+# the common role forwards to the syslog / log-server pipeline (SIEM-agnostic).
+SyslogIdentifier=cert-renewer
+# Runs as root: needs to read the persisted provisioner password (root:0600),
+# write cert files owned by rustfs.
+# Only acts when the cert is actually near expiry.
+ExecCondition=/usr/bin/step certificate needs-renewal {{ rustfs_tls_cert }}
+# Renew while the cert is still valid; if renew fails (expired past notAfter),
+# self-heal by RE-ENROLLING with the persisted provisioner password. A total
+# failure logs a clear line to the journal and exits non-zero.
+ExecStart=/bin/bash -c '/usr/bin/step ca renew --force --ca-url {{ rustfs_ca_url }} --root {{ rustfs_ca_root }} {{ rustfs_tls_cert }} {{ rustfs_tls_key }} || { echo "step ca renew failed for {{ rustfs_domain }} (cert likely expired) - re-enrolling"; /usr/bin/step ca certificate {{ rustfs_domain }} {{ rustfs_tls_cert }} {{ rustfs_tls_key }} --provisioner {{ rustfs_jwk_provisioner }} --provisioner-password-file {{ rustfs_prov_pass_persist }} --ca-url {{ rustfs_ca_url }} --root {{ rustfs_ca_root }} --kty EC --curve P-256 --not-after {{ rustfs_cert_duration }} --force; } || { echo "CERT RENEW AND RE-ENROLL FAILED for {{ rustfs_domain }}"; exit 1; }'
+ExecStartPost=/usr/bin/chown rustfs:rustfs {{ rustfs_tls_cert }} {{ rustfs_tls_key }}
+ExecStartPost=/bin/chmod 0640 {{ rustfs_tls_cert }}
+ExecStartPost=/bin/chmod 0600 {{ rustfs_tls_key }}
+# No restart: RustFS picks up the new files itself (RUSTFS_TLS_RELOAD_ENABLE).
+
+[Install]
+WantedBy=multi-user.target

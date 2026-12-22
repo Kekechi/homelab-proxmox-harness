@@ -1,0 +1,79 @@
+---
+# Without credentials RustFS silently starts with a well-known default pair, so an unset
+# or default value must stop the deploy.
+- name: Assert root credentials are set and not the upstream defaults
+  ansible.builtin.assert:
+    that:
+      - lookup('env', 'S3_ROOT_USER') | length > 0
+      - lookup('env', 'S3_ROOT_PASSWORD') | length >= 16
+      - lookup('env', 'S3_ROOT_USER') not in ['rustfsadmin', 'CHANGE_ME']
+      - lookup('env', 'S3_ROOT_PASSWORD') not in ['rustfsadmin', 'CHANGE_ME']
+    fail_msg: >-
+      S3_ROOT_USER and S3_ROOT_PASSWORD (16+ characters, not the upstream defaults) must be set
+      in .envrc. Then run: source .envrc
+  no_log: true
+
+- name: Create package download directory
+  ansible.builtin.file:
+    path: /var/cache/rustfs
+    state: directory
+    mode: "0755"
+
+- name: Download the RustFS package
+  ansible.builtin.get_url:
+    url: "{{ rustfs_download_url }}"
+    dest: "/var/cache/rustfs/{{ rustfs_deb_filename }}"
+    checksum: "sha256:{{ rustfs_checksum }}"
+    mode: "0644"
+
+# Brings the systemd unit and an unprivileged `rustfs` user; does not start the service.
+- name: Install RustFS
+  ansible.builtin.apt:
+    deb: "/var/cache/rustfs/{{ rustfs_deb_filename }}"
+  notify: Restart rustfs
+
+- name: Create data directory
+  ansible.builtin.file:
+    path: "{{ rustfs_data_dir }}"
+    state: directory
+    owner: rustfs
+    group: rustfs
+    mode: "0750"
+
+- name: Read the filesystem type under the data directory
+  ansible.builtin.command: findmnt -n -o FSTYPE -T {{ rustfs_data_dir }}
+  register: rustfs_fstype
+  changed_when: false
+
+- name: Assert the data directory is on ext4 or XFS
+  ansible.builtin.assert:
+    that: rustfs_fstype.stdout | trim in ['ext4', 'xfs']
+    fail_msg: >-
+      {{ rustfs_data_dir }} is on {{ rustfs_fstype.stdout | trim }}. Only ext4 and XFS were
+      agreed (docs/design/object-store.md, decision 4).
+
+- name: Configure TLS
+  ansible.builtin.include_tasks: tls.yml
+  when: rustfs_tls_enabled | default(false)
+
+- name: Check whether a certificate exists
+  ansible.builtin.stat:
+    path: "{{ rustfs_tls_cert }}"
+  register: rustfs_cert
+
+# HTTPS starts only once a certificate exists: on a cold start the CA comes later.
+- name: Template environment file
+  ansible.builtin.template:
+    src: rustfs.env.j2
+    dest: /etc/default/rustfs
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+  notify: Restart rustfs
+
+- name: Enable and start RustFS
+  ansible.builtin.systemd:
+    name: rustfs
+    enabled: true
+    state: started

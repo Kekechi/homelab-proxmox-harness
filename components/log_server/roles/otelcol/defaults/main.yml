@@ -14,12 +14,12 @@ otelcol_checksum: "c8ded6c8dbe38e63b63fbfb86b5eff485ba91616254b58ae21dc71d03ba1b
 # `| default('fail')` as the fail-safe floor. Bootstrap tooling overrides to
 # 'upstream' via -e. See docs/design/apt-fallback-policy.md.
 
-# MinIO bucket for log storage
-otelcol_minio_bucket: "otelcol-logs"
+# Object store bucket for the log archive
+otelcol_s3_bucket: "otelcol-logs"
 
-# MinIO endpoint — overridden by gen_inventory for the log_server group.
+# Object store endpoint — from the s3.endpoint capability.
 # Empty default: main.yml asserts non-empty before continuing.
-otelcol_minio_endpoint: ""
+otelcol_s3_endpoint: ""
 
 # Memory limiter processor
 otelcol_memory_limit_mib: 400
@@ -27,8 +27,14 @@ otelcol_memory_spike_limit_mib: 100
 otelcol_memory_check_interval: "1s"
 
 # Batch processor
-otelcol_batch_timeout: "60s"
-otelcol_batch_size: 1000
+# Every uploaded object costs the store a directory and a file, so batches are large. The size
+# must be well above what arrives in one timeout, or it cuts batches short. A crash can lose
+# up to one timeout's worth of logs (docs/design/object-store.md, decision 13).
+otelcol_batch_timeout: "300s"
+otelcol_batch_size: 20000
+
+# Archive expiry, applied to the bucket by every deploy
+otelcol_log_retention_days: 180
 
 # Syslog TCP port for DNS query logs (1514 is firewall syslog)
 otelcol_dns_syslog_port: 1515
@@ -37,7 +43,7 @@ otelcol_dns_syslog_port: 1515
 otelcol_auth_syslog_port: 1516
 
 # Splunk HEC exporter — DISABLED by default. Splunk is deprecation-planned; the
-# primary sink is the MinIO awss3 exporter. The generator sets this true only
+# primary sink is the awss3 exporter. The generator sets this true only
 # when services.splunk is enabled with an IP. When false, the splunk_hec
 # exporter, its pipeline fan-out, asserts, and token lookup are all skipped.
 otelcol_splunk_hec_enabled: false

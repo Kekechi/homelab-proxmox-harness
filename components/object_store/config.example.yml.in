@@ -1,0 +1,15 @@
+  object_store:
+    enabled: true                        # the state backend — effectively always on
+    node: pve1
+    ip: "192.168.X.X"                    # bare IP, no prefix — not a Terraform resource
+    port: 9000
+    ansible_user: root
+    hostname: object-store               # Ansible inventory hostname
+    fqdn: "object-store.@DOMAIN@"        # FQDN for the TLS cert; required when tls: true
+    tls: false                           # Set true once the PKI is deployed
+    network: @NETWORK@                   # Which named network this service is on
+    # resources: {disk_gb: 50}  # optional: override the manifest's cores/memory_mb/disk_gb
+    # mac: "BC:24:11:XX:XX:XX" # optional: keep one MAC across rebuilds
+    # dns_name: storage        # optional: override DNS label
+    # dns_ttl: 300             # optional: per-record TTL in seconds (default: 3600)
+    # dns: false               # optional: set to false to exclude from DNS record generation

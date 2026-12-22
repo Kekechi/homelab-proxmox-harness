@@ -56,6 +56,6 @@ env:
     - {name: STEP_CA_ROOT_PASSWORD, comment: "password protecting the Root CA private key"}
     - {name: STEP_CA_ISSUING_PASSWORD, comment: "password protecting the Issuing CA private key"}
     - {name: STEP_CA_LXC_ROOT_PASSWORD, comment: "root account password for the Issuing CA LXC"}
-    - {name: STEP_CA_PROVISIONER_PASSWORD, comment: "JWK provisioner password (used by minio TLS setup)"}
+    - {name: STEP_CA_PROVISIONER_PASSWORD, comment: "JWK provisioner password (used by services enrolling for TLS)"}
 
 placeholder: CHANGE_ME

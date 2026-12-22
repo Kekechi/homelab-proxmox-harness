@@ -12,7 +12,7 @@ Manifest declarations (per instance):
       priority: 10                        # optional tie-break for single-valued caps
 
   consumes:
-    otelcol_minio_endpoint: {capability: s3.endpoint}            # hard
+    otelcol_s3_endpoint: {capability: s3.endpoint}            # hard
     otelcol_splunk_hec_url:                                       # optional
       capability: splunk.hec
       optional: true

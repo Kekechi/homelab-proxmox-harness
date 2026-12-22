@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # collect-log-server.sh — Tier-2 RAW dump for the otelcol-contrib log server
-# (syslog receivers -> awss3 MinIO sink) and the otelcol effective pipeline.
+# (syslog receivers -> awss3 object store sink) and the otelcol effective pipeline.
 # READ-ONLY.
 #
 # Dumps the effective otelcol config (receivers / processors / exporters /
