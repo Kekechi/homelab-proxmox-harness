@@ -43,7 +43,7 @@ import os
 import sys
 
 from .config import REPO_ROOT
-from .discovery import component_order, enabled_components, instance_group
+from .discovery import CORE, component_order, enabled_components, instance_group
 from .helpers import _derive_dns_records
 from .render import InstanceContext, Unset, render_vars
 
@@ -91,11 +91,12 @@ def _render_provided(prov: dict, ctx: InstanceContext):
         )
 
 
-def build_providers(cfg: dict, components: dict) -> dict:
-    """{capability: [{value, priority, component, instance}, ...]} for enabled components."""
+def build_providers(cfg: dict, components: dict, core: dict | None = None) -> dict:
+    """{capability: [{value, priority, component, instance}, ...]} for core
+    (discovery.load_core) and every enabled component."""
     enabled = enabled_components(components, cfg)
     providers: dict = {}
-    for name, comp in enabled.items():
+    for name, comp in {**({CORE: core} if core else {}), **enabled}.items():
         instances = comp["manifest"]["instances"]
         for iname, inst in instances.items():
             own_vars = render_vars(InstanceContext(cfg, comp, iname))
@@ -126,8 +127,8 @@ def build_providers(cfg: dict, components: dict) -> dict:
 
 
 def resolve_consumes(cfg: dict, components: dict, providers: dict,
-                     extra_consumes: dict | None = None) -> tuple[dict, dict, dict]:
-    """Resolve every enabled instance's consumes (and core-level extra_consumes).
+                     core: dict | None = None) -> tuple[dict, dict, dict]:
+    """Resolve every enabled instance's consumes, and core's (discovery.load_core).
 
     Returns (group_vars, core_vars, sources):
       group_vars: {inventory_group: {var: value}}   (values may be lists for many:)
@@ -195,7 +196,8 @@ def resolve_consumes(cfg: dict, components: dict, providers: dict,
                     sources[group][flag] = f"set because {spec['capability']} resolved"
 
     core_vars: dict = {}
-    for var, spec in (extra_consumes or {}).items():
+    core_consumes = (core["manifest"]["instances"][CORE].get("consumes") or {}) if core else {}
+    for var, spec in core_consumes.items():
         val = _resolve_one(var, spec, "core (all.vars)")
         if val is not None:
             core_vars[var] = val
@@ -247,13 +249,3 @@ def report_reconvergence(cfg: dict, components: dict, providers: dict) -> None:
 
     with open(_STATE_FILE, "w") as f:
         json.dump(snapshot, f, indent=2, sort_keys=True)
-
-
-# Consumed by the shared `common` role on every host — emitted into all.vars.
-CORE_CONSUMES = {
-    # Base URL of the apt caching proxy; "" (falsy) when no provider — the
-    # common role then keeps upstream sources.
-    "nexus_apt_proxy": {"capability": "apt.source", "optional": True, "default": ""},
-    # Auth-log syslog forwarding target; absent when no log server exists.
-    "common_log_server_address": {"capability": "syslog.target", "optional": True},
-}

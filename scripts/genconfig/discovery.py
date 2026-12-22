@@ -46,6 +46,8 @@ from .config import REPO_ROOT, _deep_merge
 
 PUBLIC_COMPONENTS_DIR = os.path.join(REPO_ROOT, "components")
 LOCAL_COMPONENTS_DIR = os.path.join(REPO_ROOT, "components.local")
+CORE_MANIFEST = os.path.join(REPO_ROOT, "ansible", "core.yml")
+CORE = "core"  # reserved: provider name and top-level config key of ansible/core.yml
 
 _VALID_KINDS = {"vm", "lxc", "none"}
 
@@ -67,6 +69,8 @@ def _load_tree(root: str, source: str) -> dict:
         name = manifest.get("name")
         if not name:
             sys.exit(f"Component error: {manifest_path} is missing 'name:'.")
+        if name == CORE:
+            sys.exit(f"Component error: {manifest_path}: the name '{CORE}' is reserved for ansible/core.yml.")
         if name != entry:
             sys.exit(
                 f"Component error: {manifest_path} declares name '{name}' but lives in "
@@ -140,6 +144,18 @@ def discover_components() -> dict:
     return merged
 
 
+def load_core() -> dict:
+    """ansible/core.yml as a component with one instance, so that config merging,
+    templates and provenance work on it unchanged. It is not a discovered
+    component: it has no host and is always on."""
+    with open(CORE_MANIFEST) as f:
+        core = yaml.safe_load(f) or {}
+    unknown = sorted(set(core) - {"config", "vars", "provides", "consumes"})
+    if unknown:
+        sys.exit(f"Component error: ansible/core.yml has unsupported keys: {', '.join(unknown)}.")
+    return {"manifest": {"name": CORE, "instances": {CORE: core}}, "dir": "", "source": CORE}
+
+
 def enabled_components(components: dict, cfg: dict) -> dict:
     """Subset of discovered components enabled in this environment's config.
 
@@ -162,9 +178,11 @@ def env_block(cfg: dict, comp: dict, instance_name: str) -> dict:
     """What config/<env>.yml itself sets for one instance.
 
     Single-instance components read services.<component> directly; multi-instance
-    ones read services.<component>.<instance>.
+    ones read services.<component>.<instance>. Core reads the top-level core: block.
     """
     manifest = comp["manifest"]
+    if comp["source"] == CORE:
+        return cfg.get(CORE) or {}
     svc = (cfg.get("services", {}) or {}).get(manifest["name"], {}) or {}
     blk = svc if len(manifest["instances"]) == 1 else (svc.get(instance_name) or {})
     return blk if isinstance(blk, dict) else {}

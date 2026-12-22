@@ -24,7 +24,7 @@ import sys
 
 import yaml
 
-from .discovery import declared_fields, env_block, instance_config
+from .discovery import CORE, declared_fields, env_block, instance_config
 from .helpers import _strip_prefix, resolve_network
 
 _WHOLE_REF = re.compile(r"^\{([^{}]+)\}$")
@@ -106,7 +106,7 @@ class InstanceContext:
         head, dot, rest = ref.partition(".")
         if dot:
             return InstanceContext(self.cfg, self.comp, head).source(rest)
-        path = f"services.{self.name}"
+        path = CORE if self.comp["source"] == CORE else f"services.{self.name}"
         if len(self.instances) > 1:
             path += f".{self.instance}"
         if ref == "domain":

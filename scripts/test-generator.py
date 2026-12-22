@@ -557,8 +557,9 @@ class TestCapabilities(unittest.TestCase):
 
     def _resolved(self, cfg):
         components = gen.discover_components()
-        providers = gen.build_providers(cfg, components)
-        return gen.resolve_consumes(cfg, components, providers, gen.CORE_CONSUMES)[:2]
+        core = gen.load_core()
+        providers = gen.build_providers(cfg, components, core)
+        return gen.resolve_consumes(cfg, components, providers, core)[:2]
 
     def test_hard_consume_missing_provider_errors(self):
         """log_server enabled without a store (s3.endpoint) → validation error."""
@@ -743,6 +744,26 @@ class TestSelfConfigEngine(unittest.TestCase):
         inv = yaml.safe_load(gen.gen_inventory(make_cfg(services={"splunk": svc}), "sandbox"))
         self.assertEqual(inv["all"]["children"]["splunk"]["vars"],
                          {"splunk_tls_enabled": True, "splunk_domain": "splunk.example.com"})
+
+
+class TestCoreManifest(unittest.TestCase):
+
+    def test_core_override_reaches_all_vars_and_providers(self):
+        import yaml
+        cfg = make_cfg()
+        cfg["core"] = {"apt_repo_debian": {"remote_url": "http://mirror.example.com/debian"}}
+        repo = yaml.safe_load(gen.gen_inventory(cfg, "sandbox"))["all"]["vars"]["apt_repo_debian"]
+        self.assertEqual(repo["remote_url"], "http://mirror.example.com/debian")
+        self.assertTrue(repo["name"])
+        provided = gen.build_providers(cfg, gen.discover_components(), gen.load_core())["apt.repo"]
+        self.assertIn(repo, [p["value"] for p in provided])
+
+    def test_unknown_core_key_rejected(self):
+        cfg = make_cfg()
+        cfg["core"] = {"apt_repo_debain": {}}
+        with self.assertRaises(SystemExit) as cm:
+            gen.validate_schema(cfg)
+        self.assertIn("core.apt_repo_debain (did you mean 'apt_repo_debian'?)", str(cm.exception.code))
 
 
 class TestUniqueBy(unittest.TestCase):

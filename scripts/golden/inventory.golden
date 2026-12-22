@@ -15,6 +15,11 @@ all:
       - {ip: "10.20.30.15", fqdn: "nexus.lab.example.com"}
       - {ip: "10.20.30.10", fqdn: "object-store.lab.example.com"}
       - {ip: "10.20.30.12", fqdn: "ca.lab.example.com"}
+    # own config
+    apt_repo_debian: {name: "apt-proxy-debian-trixie", remote_url: "http://deb.debian.org/debian", distribution: "trixie"}  # core.apt_repo_debian (manifest default)
+    apt_repo_debian_security: {name: "apt-proxy-debian-trixie-security", remote_url: "http://security.debian.org/debian-security", distribution: "trixie-security"}  # core.apt_repo_debian_security (manifest default)
+    apt_repo_debian_updates: {name: "apt-proxy-debian-trixie-updates", remote_url: "http://deb.debian.org/debian", distribution: "trixie-updates"}  # core.apt_repo_debian_updates (manifest default)
+    apt_repo_smallstep: {name: "apt-proxy-smallstep", remote_url: "https://packages.smallstep.com/stable/debian", distribution: "debs", flat: true}  # core.apt_repo_smallstep (manifest default)
     # consumed capabilities
     common_log_server_address: "10.20.30.16"  # syslog.target ← log_server
     nexus_apt_proxy: "http://10.20.30.15:8081"  # apt.source ← nexus
