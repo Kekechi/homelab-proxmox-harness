@@ -15,3 +15,10 @@ pdns_auth_recursor_user: "pdns"
 pdns_auth_recursor_group: "pdns"
 pdns_auth_recursor_apt_key_url: "https://repo.powerdns.com/FD380FBB-pub.asc"
 pdns_auth_recursor_apt_key_path: "/etc/apt/keyrings/pdns.asc"
+# Release series, from the repo's suite: trixie-auth-51 -> 5.1
+pdns_auth_recursor_auth_series: >-
+  {{ (pdns_auth_recursor_auth_apt_repo.distribution | split('-') | last)[0]
+  ~ '.' ~ (pdns_auth_recursor_auth_apt_repo.distribution | split('-') | last)[1:] }}
+pdns_auth_recursor_recursor_series: >-
+  {{ (pdns_auth_recursor_recursor_apt_repo.distribution | split('-') | last)[0]
+  ~ '.' ~ (pdns_auth_recursor_recursor_apt_repo.distribution | split('-') | last)[1:] }}

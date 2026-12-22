@@ -1,0 +1,10 @@
+---
+# Run by `make upload-artifacts`: puts this component's pinned files into Nexus.
+- name: Upload pinned files — log_server
+  hosts: log_server
+  gather_facts: false
+  tasks:
+    - name: Upload the file otelcol is pinned to
+      ansible.builtin.include_role:
+        name: otelcol
+        tasks_from: upload

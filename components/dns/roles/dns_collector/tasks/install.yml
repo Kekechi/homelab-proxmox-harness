@@ -84,6 +84,7 @@
     include:
       - dnscollector
   when: not _dns_collector_installed
+  notify: Restart dns-collector
 
 - name: Set dnscollector binary ownership and permissions
   ansible.builtin.file:

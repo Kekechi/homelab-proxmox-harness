@@ -24,7 +24,7 @@
 
 - name: Add DNSdist APT repository (upstream, or via the Nexus proxy once it is up)
   ansible.builtin.copy:
-    dest: /etc/apt/sources.list.d/dnsdist-21.sources
+    dest: /etc/apt/sources.list.d/dnsdist.sources
     owner: root
     group: root
     mode: "0644"
@@ -35,6 +35,12 @@
       Suites: {{ pdns_dnsdist_apt_repo.distribution }}
       Components: main
       Signed-By: /etc/apt/keyrings/dnsdist-21-pub.asc
+
+# This file used to be named after the series. Left behind, it keeps the old series on offer.
+- name: Remove the series-named APT source file
+  ansible.builtin.file:
+    path: /etc/apt/sources.list.d/dnsdist-21.sources
+    state: absent
 
 - name: Write APT pin to prefer DNSdist package from vendor repo
   ansible.builtin.copy:
@@ -56,3 +62,17 @@
       - dnsutils
     state: present
     update_cache: true
+
+# `state: present` keeps whatever is installed, so a new configured series needs its own step.
+# Within a series nothing is upgraded here; that is `make update`.
+- name: Read installed package versions
+  ansible.builtin.package_facts:
+    manager: apt
+
+- name: Upgrade DNSdist to the configured series  # noqa package-latest
+  ansible.builtin.apt:
+    lock_timeout: 600
+    name: dnsdist
+    state: latest
+  when: not ansible_facts.packages['dnsdist'][0].version is match(pdns_dnsdist_series ~ '\.')
+  notify: Restart dnsdist

@@ -1,0 +1,67 @@
+---
+# Put one pinned upstream file into a Nexus raw repo, unless it is already there.
+# Everything runs on the controller; the inventory host only supplies its group vars, so
+# this works before that host exists. curl, because uri and get_url can't be told an address
+# for a name this machine doesn't resolve. Needs NEXUS_ADMIN_PASSWORD (nexus-reader can't write).
+- name: "Upload {{ artifact_upload_filename }}"
+  delegate_to: localhost
+  become: false
+  vars:
+    artifact_upload_target: "{{ nexus_apt_proxy }}/repository/{{ artifact_upload_repo }}/{{ artifact_upload_filename }}"
+    artifact_upload_host: "{{ nexus_apt_proxy | urlsplit('hostname') }}"
+    # The controller may not resolve internal names, so curl gets the address from the inventory.
+    artifact_upload_ip: >-
+      {{ common_internal_hosts | selectattr('fqdn', 'equalto', artifact_upload_host)
+         | map(attribute='ip') | first | default(artifact_upload_host) }}
+    # Read from stdin, so the login never shows on a command line.
+    artifact_upload_curl: |
+      silent
+      show-error
+      user = "admin:{{ lookup('env', 'NEXUS_ADMIN_PASSWORD') | replace('\\', '\\\\') | replace('"', '\\"') }}"
+      resolve = "{{ artifact_upload_host }}:{{ nexus_apt_proxy | urlsplit('port') }}:{{ artifact_upload_ip }}"
+      {% if nexus_apt_proxy is match('https://') %}
+      cacert = "{{ controller_pki_dir }}/root_ca.crt"
+      {% endif %}
+      write-out = "%{http_code}"
+      output = "/dev/null"
+      url = "{{ artifact_upload_target }}"
+  block:
+    - name: Look for the file in Nexus  # noqa command-instead-of-module
+      ansible.builtin.command:
+        cmd: curl --head -K -
+        stdin: "{{ artifact_upload_curl }}"
+      register: artifact_upload_check
+      changed_when: false
+      failed_when: artifact_upload_check.rc != 0 or artifact_upload_check.stdout not in ['200', '404']
+
+    - name: Fetch it and upload it
+      when: artifact_upload_check.stdout == '404'
+      block:
+        - name: Create a download directory
+          ansible.builtin.tempfile:
+            state: directory
+          register: artifact_upload_tmp
+          changed_when: false
+
+        - name: Download from upstream and check the checksum
+          ansible.builtin.get_url:
+            url: "{{ artifact_upload_url }}"
+            dest: "{{ artifact_upload_tmp.path }}/{{ artifact_upload_filename }}"
+            checksum: "{{ artifact_upload_checksum }}"
+            mode: "0600"
+            timeout: 60
+
+        - name: Upload to Nexus  # noqa command-instead-of-module
+          ansible.builtin.command:
+            cmd: "curl --upload-file {{ (artifact_upload_tmp.path ~ '/' ~ artifact_upload_filename) | quote }} -K -"
+            stdin: "{{ artifact_upload_curl }}"
+          register: artifact_upload_result
+          changed_when: true
+          failed_when: artifact_upload_result.rc != 0 or artifact_upload_result.stdout != '201'
+      always:
+        - name: Remove the download directory
+          ansible.builtin.file:
+            path: "{{ artifact_upload_tmp.path }}"
+            state: absent
+          when: artifact_upload_tmp.path is defined
+          changed_when: false

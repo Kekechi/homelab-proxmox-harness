@@ -17,6 +17,7 @@ BASE="${scheme}://127.0.0.1:${PORT}"
 status() { rssh "$GROUP" "curl -sk -o /dev/null -w '%{http_code}' $*" 2>/dev/null; }
 
 assert "rustfs unit is active" "active" "$(rssh "$GROUP" 'systemctl is-active rustfs' 2>/dev/null)"
+assert_running "$GROUP" rustfs --version "$(role_default object_store rustfs rustfs_version)"
 assert "server runs as its own unprivileged user" "rustfs" \
     "$(rssh "$GROUP" 'ps -o user= -C rustfs | sort -u' 2>/dev/null)"
 

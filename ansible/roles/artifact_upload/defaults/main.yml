@@ -1,0 +1,6 @@
+---
+# The caller (a component role's tasks/upload.yml) sets these from its own pinned version.
+artifact_upload_repo: ""
+artifact_upload_filename: ""
+artifact_upload_url: ""
+artifact_upload_checksum: ""  # sha256:<hex>

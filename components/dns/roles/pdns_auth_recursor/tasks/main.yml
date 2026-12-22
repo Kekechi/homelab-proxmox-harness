@@ -1,5 +1,5 @@
 ---
-# pdns_auth_recursor — deploy PowerDNS Authoritative (5.0) and Recursor (5.4)
+# pdns_auth_recursor — deploy PowerDNS Authoritative (5.1) and Recursor (5.4)
 # on a single LXC. Auth listens on 127.0.0.1:5300; Recursor listens on the
 # host IP:53 and forwards the internal zone to Auth.
 

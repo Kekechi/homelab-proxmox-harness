@@ -82,7 +82,7 @@ def report(apt: list, raw: list, live: dict) -> list[str]:
         if got is None:
             lines.append(f"missing: {name}")
         elif not got["items"]:
-            lines.append(f"empty: {name} (operator uploads its files)")
+            lines.append(f"empty: {name} (fill it with `make upload-artifacts`)")
     return lines or ["every live apt/raw repo is declared, and every declared raw repo has content"]
 
 

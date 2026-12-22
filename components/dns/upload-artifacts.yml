@@ -1,0 +1,10 @@
+---
+# Run by `make upload-artifacts`: puts this component's pinned files into Nexus.
+- name: Upload pinned files — dns
+  hosts: dns_dist
+  gather_facts: false
+  tasks:
+    - name: Upload the file dns_collector is pinned to
+      ansible.builtin.include_role:
+        name: dns_collector
+        tasks_from: upload

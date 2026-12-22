@@ -24,7 +24,7 @@
 
 - name: Add PowerDNS Auth APT repository (upstream, or via the Nexus proxy once it is up)
   ansible.builtin.copy:
-    dest: /etc/apt/sources.list.d/pdns-auth-50.sources
+    dest: /etc/apt/sources.list.d/pdns-auth.sources
     owner: root
     group: root
     mode: "0644"
@@ -38,7 +38,7 @@
 
 - name: Add PowerDNS Recursor APT repository (upstream, or via the Nexus proxy once it is up)
   ansible.builtin.copy:
-    dest: /etc/apt/sources.list.d/pdns-rec-54.sources
+    dest: /etc/apt/sources.list.d/pdns-rec.sources
     owner: root
     group: root
     mode: "0644"
@@ -49,6 +49,13 @@
       Suites: {{ pdns_auth_recursor_recursor_apt_repo.distribution }}
       Components: main
       Signed-By: /etc/apt/keyrings/pdns.asc
+
+# These files used to be named after the series. Left behind, they keep the old series on offer.
+- name: Remove series-named APT source files
+  ansible.builtin.file:
+    path: "/etc/apt/sources.list.d/{{ item }}"
+    state: absent
+  loop: [pdns-auth-50.sources, pdns-rec-54.sources]
 
 - name: Write APT pin to prefer PowerDNS packages from vendor repo
   ansible.builtin.copy:
@@ -72,3 +79,25 @@
       - sqlite3
     state: present
     update_cache: true
+
+# `state: present` keeps whatever is installed, so a new configured series needs its own step.
+# Within a series nothing is upgraded here; that is `make update`.
+- name: Read installed package versions
+  ansible.builtin.package_facts:
+    manager: apt
+
+- name: Upgrade PowerDNS Auth to the configured series  # noqa package-latest
+  ansible.builtin.apt:
+    lock_timeout: 600
+    name: [pdns-server, pdns-backend-sqlite3]
+    state: latest
+  when: not ansible_facts.packages['pdns-server'][0].version is match(pdns_auth_recursor_auth_series ~ '\.')
+  notify: Restart pdns
+
+- name: Upgrade PowerDNS Recursor to the configured series  # noqa package-latest
+  ansible.builtin.apt:
+    lock_timeout: 600
+    name: pdns-recursor
+    state: latest
+  when: not ansible_facts.packages['pdns-recursor'][0].version is match(pdns_auth_recursor_recursor_series ~ '\.')
+  notify: Restart pdns-recursor

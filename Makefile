@@ -18,7 +18,7 @@ TF_DIR := terraform
 .PHONY: help configure init validate fmt lint plan apply destroy \
         loop-teardown loop-store loop-secrets \
         examples verify-all collect-all ansible-lint ansible-env ansible-check \
-        bootstrap-state docs-gen update
+        bootstrap-state docs-gen update upload-artifacts
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
@@ -130,6 +130,9 @@ loop-secrets: ## Generate any missing loop secrets (passphrases/keys) into .envr
 
 update: ## Upgrade packages host by host, with checks (HOST=<name> for one, REBOOT=1 to reboot where needed)
 	python3 scripts/update.py $(if $(filter 1,$(REBOOT)),--reboot) $(ENV) $(HOST)
+
+upload-artifacts: ## Put the pinned files of every component into the Nexus raw repos (skips files already there)
+	cd ansible && ansible-playbook -i inventory/ $(patsubst %,../%,$(wildcard components/*/upload-artifacts.yml components.local/*/upload-artifacts.yml))
 
 ansible-lint: ## Lint core playbooks + every component playbook
 	ANSIBLE_CONFIG=ansible/ansible.cfg ansible-lint ansible/playbooks/ components/

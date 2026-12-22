@@ -14,9 +14,9 @@ instances:
         hostname: dns-auth
         # Versioned together with the role: a bump changes both, in one commit.
         apt_repo_auth:
-          name: apt-proxy-powerdns-trixie-auth-50
+          name: apt-proxy-powerdns-trixie-auth-51
           remote_url: "https://repo.powerdns.com/debian"
-          distribution: trixie-auth-50
+          distribution: trixie-auth-51
         apt_repo_recursor:
           name: apt-proxy-powerdns-trixie-rec-54
           remote_url: "https://repo.powerdns.com/debian"

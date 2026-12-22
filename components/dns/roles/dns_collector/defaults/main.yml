@@ -1,7 +1,7 @@
 ---
-dns_collector_version: "2.2.1"
-dns_collector_tarball_filename: "DNS-collector_2.2.1_linux_amd64.tar.gz"
-dns_collector_checksum: "sha256:fde2b3020d9c010627efa5416d59bedc7ece5363885641822db8e0f0a4afd527"
+dns_collector_version: "3.3.9"
+dns_collector_tarball_filename: "DNS-collector_{{ dns_collector_version }}_linux_amd64.tar.gz"
+dns_collector_checksum: "sha256:96b074861554b03c9b5aadbed645778f2bc3a659bb403ad1838197d93b8c0d52"
 # Upstream fallback when the Nexus raw repo is not seeded (cold start / sandbox).
 # Production locked-down hosts use the Nexus raw repo; internet-connected hosts
 # fall back here so the deploy is self-sufficient.
