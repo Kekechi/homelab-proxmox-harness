@@ -21,7 +21,8 @@
 #   true the S3 client must also trust the internal CA that signed the MinIO
 #   server cert: the generator emits AWS_CA_BUNDLE=/workspace/.pki/root_ca.crt
 #   into .envrc (Terraform's AWS SDK reads it). The MinIO server cert carries the
-#   FQDN (primary SAN) + host IP (secondary SAN) so HTTPS validates either way.
+#   FQDN only (the issuing CA's policy refuses IPs), so the host running Terraform
+#   must be able to resolve it.
 #   `make init` additionally passes insecure=true as a belt-and-suspenders skip.
 #
 # Future migration to GitLab HTTP backend:

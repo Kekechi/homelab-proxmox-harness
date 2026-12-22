@@ -50,24 +50,30 @@
         mode: "0600"
       no_log: true
 
-    - name: Stat MinIO certificate file
-      ansible.builtin.stat:
-        path: "{{ minio_certs_dir }}/public.crt"
-      register: minio_cert_stat
+    # Fails when the cert is missing, expired, issued for another name, or signed
+    # by a CA that has since been rebuilt — all of which need a fresh one.
+    - name: Check that the current certificate is valid under the current root CA
+      ansible.builtin.command:
+        cmd: >-
+          step certificate verify {{ minio_certs_dir }}/public.crt
+          --host {{ minio_domain }} --roots {{ minio_ca_root }}
+      register: minio_cert_check
+      changed_when: false
+      failed_when: false
 
     - name: Issue MinIO TLS certificate
-      when: not minio_cert_stat.stat.exists
+      when: minio_cert_check.rc != 0
       block:
         - name: Issue certificate via step ca
           ansible.builtin.command:
-            # SAN coupling: FQDN (minio_domain) is the primary SAN — MINIO_ENDPOINT
-            # uses https://{fqdn}:{port}. The host IP is added as a secondary SAN so
-            # IP-addressed access still validates against the served cert.
+            # FQDN only: MINIO_ENDPOINT uses https://{fqdn}:{port}, and the issuing
+            # CA's x509 policy allows DNS names under the lab domain, never IPs.
+            # No no_log: only the password's file path is on the command line, and
+            # hiding the output would hide the CA's reason for a refusal.
             cmd: >-
               step ca certificate {{ minio_domain }}
               {{ minio_certs_dir }}/public.crt
               {{ minio_certs_dir }}/private.key
-              {% if minio_endpoint_ip %}--san {{ minio_domain }} --san {{ minio_endpoint_ip }}{% endif %}
               --provisioner {{ minio_jwk_provisioner }}
               --provisioner-password-file {{ minio_prov_pass_persist }}
               --ca-url {{ minio_ca_url }}
@@ -77,7 +83,6 @@
               --not-after {{ minio_cert_duration }}
               --force
           changed_when: true
-          no_log: true
           notify: Restart minio
 
     # Run on every play — ensures permissions are correct even if a previous run

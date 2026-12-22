@@ -28,4 +28,16 @@ rcode="$(rssh "$GROUP" \
   "curl -sk -o /dev/null -w '%{http_code}' ${scheme}://127.0.0.1:9000/minio/health/ready" 2>/dev/null)"
 assert "health/ready returns 200" "200" "$rcode"
 
+# 4. TLS — a client that trusts only the internal root CA accepts the served
+#    cert for the configured FQDN (chain, name and expiry; the probes above use
+#    -k), and the renewer that keeps the short-lived cert alive is scheduled.
+if [[ "$scheme" == "https" ]]; then
+    fqdn="$(cfg services.minio.fqdn)"
+    tcode="$(rssh "$GROUP" \
+      "curl -s -o /dev/null -w '%{http_code}' --cacert /usr/local/share/ca-certificates/internal-root-ca.crt --resolve ${fqdn}:9000:127.0.0.1 https://${fqdn}:9000/minio/health/live" 2>/dev/null)"
+    assert "served cert validates against the internal root CA" "200" "$tcode"
+    timer="$(rssh "$GROUP" 'systemctl is-active minio-cert-renewer.timer' 2>/dev/null)"
+    assert "cert renewal timer is active" "active" "$timer"
+fi
+
 verify_summary

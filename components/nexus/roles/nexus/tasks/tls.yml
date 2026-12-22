@@ -35,16 +35,24 @@
         mode: "0600"
       no_log: true
 
-    - name: Stat Nexus TLS certificate
-      ansible.builtin.stat:
-        path: /etc/nginx/certs/nginx.crt
-      register: nexus_cert_stat
+    # Fails when the cert is missing, expired, issued for another name, or signed
+    # by a CA that has since been rebuilt — all of which need a fresh one.
+    - name: Check that the current certificate is valid under the current root CA
+      ansible.builtin.command:
+        cmd: >-
+          step certificate verify /etc/nginx/certs/nginx.crt
+          --host {{ nexus_domain }} --roots {{ nexus_ca_root }}
+      register: nexus_cert_check
+      changed_when: false
+      failed_when: false
 
     - name: Issue Nexus TLS certificate
-      when: not nexus_cert_stat.stat.exists
+      when: nexus_cert_check.rc != 0
       block:
         - name: Issue certificate via step ca
           ansible.builtin.command:
+            # No no_log: only the password's file path is on the command line, and
+            # hiding the output would hide the CA's reason for a refusal.
             cmd: >-
               step ca certificate {{ nexus_domain }}
               /etc/nginx/certs/nginx.crt
@@ -58,7 +66,7 @@
               --not-after {{ nexus_cert_duration }}
               --force
           changed_when: true
-          no_log: true
+          notify: Reload nginx
 
     - name: Re-stat certificate after issuance attempt
       ansible.builtin.stat:

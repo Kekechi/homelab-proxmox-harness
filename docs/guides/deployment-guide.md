@@ -247,12 +247,16 @@ make configure
 ```
 
 > `MINIO_ENDPOINT` in `.envrc` is FQDN-based when `tls: true`. The controller
-> host resolves it via DNSdist (resolver switch done in Phase 3) — no IP SAN needed.
+> host must resolve it: via DNSdist (resolver switch done in Phase 3), or a hosts-file
+> entry on a controller that cannot use it. The cert covers the FQDN only — the issuing
+> CA's policy refuses IP SANs — so there is no fallback to the IP. Without resolution
+> `make init`, `make plan` and `make ansible-log_server` all fail.
 
 ```bash
+make ansible-nexus    # first: every other play aborts until Nexus answers on its HTTPS address
 make ansible-minio    # issues TLS cert from Issuing CA, restarts MinIO on HTTPS
+make ansible-log_server  # straight after MinIO: the collector drops logs until it has the HTTPS endpoint
 make init             # re-initialize Terraform backend (MinIO endpoint now HTTPS)
-make ansible-nexus    # TLS pass: Issuing CA now reachable, issues Nexus cert, wires nginx
 make ansible-env      # rewrite APT sources on all managed hosts to the HTTPS Nexus proxy
                       # (the earlier `make configure` already switched nexus_apt_proxy in the
                       #  inventory from http://<ip>:8081 to https://<fqdn>:8443, driven by nexus.tls: true)

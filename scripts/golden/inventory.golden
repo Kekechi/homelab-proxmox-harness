@@ -23,7 +23,6 @@ all:
       vars:
         # own config
         minio_domain: minio.lab.example.com  # services.minio.fqdn
-        minio_endpoint_ip: 10.20.30.10  # services.minio.ip
         minio_tls_enabled: true  # services.minio.tls
         # consumed capabilities
         minio_ca_url: "https://ca.lab.example.com"  # ca.url ← pki.issuing_ca

@@ -17,7 +17,7 @@ The MinIO role's documented flow is therefore **day-2**: deploy MinIO over HTTP 
 ## What already exists (committed)
 
 The generator wiring and the cert self-heal are in place and correct for the day-2 flow:
-- HTTPS endpoint + S3-client CA-bundle trust + dual (FQDN + IP) cert SAN, emitted only when `minio.tls` is true.
+- HTTPS endpoint + S3-client CA-bundle trust, emitted only when `minio.tls` is true. The cert carries the FQDN only: an IP SAN was tried and the issuing CA's name policy refuses it, so clients need name resolution.
 - MinIO cert renewer converted to the oneshot+timer self-heal pattern (renew, with re-enroll fallback past expiry).
 
 ## Options to evaluate in the /design pass

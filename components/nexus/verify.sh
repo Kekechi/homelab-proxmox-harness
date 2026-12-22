@@ -50,4 +50,16 @@ else
     fi
 fi
 
+# 5. TLS — the nginx front end serves Nexus with a cert that a client trusting
+#    only the internal root CA accepts for the configured FQDN (chain, name and
+#    expiry), and the renewer that keeps the short-lived cert alive is scheduled.
+if [[ "$(cfg services.nexus.tls)" == "True" ]]; then
+    fqdn="$(cfg services.nexus.fqdn)"
+    tcode="$(rssh "$GROUP" \
+      "curl -s -o /dev/null -w '%{http_code}' --cacert /usr/local/share/ca-certificates/internal-root-ca.crt --resolve ${fqdn}:8443:127.0.0.1 https://${fqdn}:8443/service/rest/v1/status" 2>/dev/null)"
+    assert "HTTPS front end validates against the internal root CA" "200" "$tcode"
+    timer="$(rssh "$GROUP" 'systemctl is-active cert-renewer@nginx.timer' 2>/dev/null)"
+    assert "cert renewal timer is active" "active" "$timer"
+fi
+
 verify_summary

@@ -17,7 +17,6 @@ instances:
     vars:
       minio_tls_enabled: "{tls}"
       minio_domain: "{fqdn}"
-      minio_endpoint_ip: "{ip}" # secondary cert SAN, so IP-addressed access still validates
     provides:
       - capability: s3.endpoint
         value: "http://{ip}:{port}"
