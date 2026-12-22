@@ -23,6 +23,7 @@ from ..discovery import (
 )
 from ..capabilities import CORE_CONSUMES, build_providers, resolve_consumes
 from ..helpers import _derive_dns_records, _strip_prefix, resolve_network, validate_domain_name
+from ..render import InstanceContext, render_vars, yaml_var
 from ..validation import validate_nexus_apt_proxy_repos, validate_nexus_raw_hosted_repos
 
 
@@ -32,17 +33,7 @@ def _self_vars(group: str, blk: dict, cfg: dict, enabled_svcs: dict,
     that reaches into another component goes through capability resolution."""
     lines: list[str] = []
 
-    if group == "minio":
-        minio_tls = blk.get("tls", False)
-        minio_fqdn = blk.get("fqdn", "")
-        lines.append(f"        minio_tls_enabled: {str(bool(minio_tls)).lower()}")
-        if minio_fqdn:
-            lines.append(f"        minio_domain: {minio_fqdn}")
-        # Cert SAN coupling: the FQDN is the primary SAN; the bare IP is a
-        # secondary SAN so IP-addressed access still validates.
-        lines.append(f"        minio_endpoint_ip: {_strip_prefix(blk['ip'])}")
-
-    elif group == "nexus":
+    if group == "nexus":
         nexus_fqdn = blk.get("fqdn", "")
         nexus_tls = blk.get("tls", False)
         apt_proxy_repos = blk.get("apt_proxy_repos", [])
@@ -69,13 +60,6 @@ def _self_vars(group: str, blk: dict, cfg: dict, enabled_svcs: dict,
         else:
             lines.append(f"        nexus_raw_hosted_repos: []")
 
-    elif group == "splunk":
-        splunk_tls = blk.get("tls", False)
-        splunk_fqdn = blk.get("fqdn", "")
-        lines.append(f"        splunk_tls_enabled: {str(bool(splunk_tls)).lower()}")
-        if splunk_fqdn:
-            lines.append(f"        splunk_domain: {splunk_fqdn}")
-
     elif group == "dns_dist":
         auth_blk = (enabled_svcs.get("dns", {}) or {}).get("auth", {})
         recursor_ip = _strip_prefix(auth_blk.get("ip", ""))  # sibling instance — same component
@@ -94,29 +78,16 @@ def _self_vars(group: str, blk: dict, cfg: dict, enabled_svcs: dict,
     return lines
 
 
-def _capability_var_lines(cap_vars: dict) -> list[str]:
-    """Render capability-resolved vars (sorted by name) as group-var lines."""
+def _group_var_lines(self_vars: dict, cap_vars: dict, where: str) -> list[str]:
+    """One group's vars: the component's own, then capability-resolved (sorted)."""
+    clash = sorted(set(self_vars) & set(cap_vars))
+    if clash:
+        sys.exit(f"Component error: {where} sets {', '.join(clash)} in both vars: and consumes:.")
     lines: list[str] = []
+    for var, value in self_vars.items():
+        lines += yaml_var(var, value, 8, plain=True)
     for var in sorted(cap_vars):
-        val = cap_vars[var]
-        if isinstance(val, bool):
-            lines.append(f"        {var}: {str(val).lower()}")
-        elif isinstance(val, list):
-            if not val:
-                lines.append(f"        {var}: []")
-                continue
-            lines.append(f"        {var}:")
-            for item in val:
-                if isinstance(item, dict):
-                    inner = ", ".join(
-                        f'{k}: "{v}"' if isinstance(v, str) else f"{k}: {v}"
-                        for k, v in item.items()
-                    )
-                    lines.append(f"          - {{{inner}}}")
-                else:
-                    lines.append(f'          - "{item}"')
-        else:
-            lines.append(f'        {var}: "{val}"')
+        lines += yaml_var(var, cap_vars[var], 8)
     return lines
 
 
@@ -193,7 +164,9 @@ def gen_inventory(cfg: dict, env: str, components: dict | None = None) -> str:
                 # NOTE: each group emits at most one `vars:` block — self vars
                 # first, then capability-resolved vars (sorted).
                 var_lines = _self_vars(group, blk, cfg, enabled_svcs, networks, default_network)
-                var_lines += _capability_var_lines(cap_group_vars.get(group, {}))
+                ctx = InstanceContext(cfg, comp, iname)
+                var_lines += _group_var_lines(
+                    render_vars(ctx), cap_group_vars.get(group, {}), ctx.where)
                 if var_lines:
                     lines.append(f"      vars:")
                     lines += var_lines

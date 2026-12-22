@@ -16,6 +16,10 @@ instances:
       defaults:
         hostname: splunk-server
         hec_port: 8088
+        tls: false
+    vars:
+      splunk_tls_enabled: "{tls}"
+      splunk_domain: "{fqdn}"
     provides:
       - capability: splunk.hec
         value: "http://{ip}:{hec_port}"

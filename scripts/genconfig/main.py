@@ -38,6 +38,7 @@ from .helpers import (
     validate_domain_name,
     write_file,
 )
+from .render import InstanceContext, render_vars, yaml_var
 from .validation import (
     _NEXUS_REQUIRED_APT_REPOS,
     validate_nexus_apt_proxy_repos,
@@ -57,6 +58,9 @@ __all__ = [
     "build_providers",
     "report_reconvergence",
     "resolve_consumes",
+    "InstanceContext",
+    "render_vars",
+    "yaml_var",
     "component_order",
     "discover_components",
     "enabled_components",

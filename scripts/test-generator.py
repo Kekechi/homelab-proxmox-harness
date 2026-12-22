@@ -684,6 +684,102 @@ class TestCapabilities(unittest.TestCase):
         self.assertEqual(core_vars["nexus_apt_proxy"], "")
 
 # ---------------------------------------------------------------------------
+# Self-config engine (manifest vars: -> role vars) tests
+# ---------------------------------------------------------------------------
+
+def make_component(vars_a, *, config_a=None, provides_a=None):
+    """Synthetic two-instance component — the engine must know no real names."""
+    return {"widget": {"dir": "", "source": "public", "manifest": {
+        "name": "widget",
+        "instances": {
+            "a": {"kind": "lxc", "vars": vars_a, "provides": provides_a or [],
+                  "config": config_a or {"required": ["node", "ip"],
+                                         "optional": ["fqdn", "tls", "items", "opts"],
+                                         "defaults": {"port": 9000}}},
+            "b": {"kind": "lxc", "config": {"required": ["node", "ip"], "optional": ["fqdn"]}},
+        },
+    }}}
+
+
+class TestSelfConfigEngine(unittest.TestCase):
+
+    BLK = {"enabled": True,
+           "a": {"node": "pve", "ip": "10.10.40.30/24"},
+           "b": {"node": "pve", "ip": "10.10.40.31/24"}}
+
+    def _render(self, vars_a, **fields):
+        import copy
+        svc = copy.deepcopy(self.BLK)
+        svc["a"].update(fields)
+        comps = make_component(vars_a)
+        ctx = gen.InstanceContext(make_cfg(services={"widget": svc}), comps["widget"], "a")
+        return gen.render_vars(ctx)
+
+    def test_whole_reference_keeps_type(self):
+        out = self._render(
+            {"w_tls": "{tls}", "w_items": "{items}", "w_opts": "{opts}", "w_port": "{port}"},
+            tls=True, items=["x", {"n": 1}], opts={"k": False})
+        self.assertEqual(out, {"w_tls": True, "w_items": ["x", {"n": 1}],
+                               "w_opts": {"k": False}, "w_port": 9000})
+
+    def test_false_and_empty_list_are_values(self):
+        out = self._render({"w_tls": "{tls}", "w_items": "{items}"}, tls=False, items=[])
+        self.assertEqual(out, {"w_tls": False, "w_items": []})
+
+    def test_interpolation_and_pseudo_fields(self):
+        out = self._render({
+            "url": "{scheme}://{host}:{port}", "bare": "{ip}", "cidr": "{ip_cidr}",
+            "name": "a.{domain}", "net": "{network_cidr}", "peer": "{b.ip}",
+        }, tls=True, fqdn="a.example.com")
+        self.assertEqual(out, {
+            "url": "https://a.example.com:9000", "bare": "10.10.40.30",
+            "cidr": "10.10.40.30/24", "name": "a.test.example.com",
+            "net": "10.10.40.0/24", "peer": "10.10.40.31"})
+
+    def test_unset_optional_field_yields_no_var(self):
+        self.assertEqual(self._render({"w": "{fqdn}", "x": "{b.fqdn}", "y": "u-{fqdn}"}), {})
+
+    def test_manifest_mistakes_exit(self):
+        for template in ("{fdqn}", "{other.ip}", "x-{items}", "{ip!r}", "{ip:>9}", "{ip", 8080):
+            with self.subTest(template=template), self.assertRaises(SystemExit) as cm:
+                self._render({"w": template}, items=[1])
+            self.assertIn("widget.a", str(cm.exception.code))
+
+    def test_provider_with_unset_field_exits(self):
+        comps = make_component({}, provides_a=[{"capability": "x.y", "value": "http://{fqdn}"}])
+        with self.assertRaises(SystemExit) as cm:
+            gen.build_providers(make_cfg(services={"widget": self.BLK}), comps)
+        self.assertIn("x.y", str(cm.exception.code))
+
+    def test_var_in_both_channels_exits(self):
+        comps = make_component({"w": "{ip}"}, provides_a=[{"capability": "x.y", "value": "{ip}"}])
+        comps["widget"]["manifest"]["instances"]["a"]["consumes"] = {"w": {"capability": "x.y"}}
+        with self.assertRaises(SystemExit) as cm:
+            gen.gen_inventory(make_cfg(services={"widget": self.BLK}), "sandbox", comps)
+        self.assertIn("both vars: and consumes:", str(cm.exception.code))
+
+    def test_yaml_var_round_trips(self):
+        """Whatever a value contains, YAML reads back exactly that value."""
+        import yaml
+        nasty = ['a"b', "a, b}", "true", "123", "1.0", "", "line\nbreak", "#c", "k: v", "*x",
+                 "back\\slash", "\U0001f600", True, 7, None, "x" * 300]
+        for value in nasty + [nasty, [{"n": v} for v in nasty], {"deep": {"l": nasty}}, [], {}]:
+            for plain in (True, False):
+                with self.subTest(value=value, plain=plain):
+                    text = "\n".join(gen.yaml_var("v", value, 4, plain))
+                    self.assertEqual(yaml.safe_load(text), {"v": value})
+
+    def test_splunk_self_vars(self):
+        """splunk is disabled in the golden fixture — cover its mapping here."""
+        import yaml
+        svc = {"enabled": True, "node": "pve", "ip": "10.10.40.17/24", "vm_id": 217,
+               "cloud_init_template_id": 9002, "fqdn": "splunk.example.com", "tls": True}
+        inv = yaml.safe_load(gen.gen_inventory(make_cfg(services={"splunk": svc}), "sandbox"))
+        self.assertEqual(inv["all"]["children"]["splunk"]["vars"],
+                         {"splunk_tls_enabled": True, "splunk_domain": "splunk.example.com"})
+
+
+# ---------------------------------------------------------------------------
 # .envrc smart-merge tests (atomic_write)
 # ---------------------------------------------------------------------------
 

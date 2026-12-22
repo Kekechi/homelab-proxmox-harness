@@ -18,9 +18,7 @@ Manifest declarations (per instance):
       optional: true
       also_set: {otelcol_splunk_hec_enabled: true}  # flags set only on resolution
 
-Template pseudo-fields (beyond any scalar in the instance's merged config):
-  {ip} bare address, {ip_cidr} as configured, {domain} global domain_name,
-  {scheme} https-if-tls, {host} fqdn-if-tls-else-bare-ip.
+Templates are rendered by genconfig/render.py — the same engine as `vars:`.
 
 Semantics (design record §5):
   - hard consume unresolved while the consumer is enabled  → validation error
@@ -43,32 +41,25 @@ import os
 import sys
 
 from .config import REPO_ROOT
-from .discovery import enabled_components, instance_config, instance_group
-from .helpers import _derive_dns_records, _strip_prefix
+from .discovery import enabled_components, instance_group
+from .helpers import _derive_dns_records
+from .render import InstanceContext, Unset
 
 _STATE_FILE = os.path.join(REPO_ROOT, ".genconfig-capabilities.json")
 
 
-def _render_value(prov: dict, blk: dict, cfg: dict, where: str) -> str:
-    tls = bool(blk.get("tls", False))
-    template = prov.get("value_tls") if (tls and prov.get("value_tls")) else prov.get("value")
+def _render_provided(prov: dict, ctx: InstanceContext):
+    template = prov.get("value")
+    if ctx.blk.get("tls", False) and prov.get("value_tls"):
+        template = prov["value_tls"]
     if template is None:
-        sys.exit(f"Component error: provides entry {prov.get('capability')} in {where} has no value template.")
-    ip_cidr = blk.get("ip", "")
-    fields = {k: v for k, v in blk.items() if isinstance(v, (str, int, float, bool))}
-    fields.update({
-        "ip": _strip_prefix(ip_cidr),
-        "ip_cidr": ip_cidr,
-        "domain": cfg.get("domain_name", ""),
-        "scheme": "https" if tls else "http",
-        "host": blk.get("fqdn") if (tls and blk.get("fqdn")) else _strip_prefix(ip_cidr),
-    })
+        sys.exit(f"Component error: provides entry {prov.get('capability')} in {ctx.where} has no value template.")
     try:
-        return template.format(**fields)
-    except KeyError as e:
+        return ctx.render(template)
+    except Unset as e:
         sys.exit(
-            f"Component error: provides template {template!r} in {where} references "
-            f"unknown field {e} (available: config scalars + ip/ip_cidr/domain/scheme/host)."
+            f"Config error: {ctx.where} provides capability '{prov['capability']}' as "
+            f"{template!r}, but '{e}' is not set."
         )
 
 
@@ -79,13 +70,13 @@ def build_providers(cfg: dict, components: dict) -> dict:
     for name, comp in enabled.items():
         instances = comp["manifest"]["instances"]
         for iname, inst in instances.items():
-            blk = instance_config(cfg, comp, iname)
+            ctx = InstanceContext(cfg, comp, iname)
             for prov in inst.get("provides") or []:
                 cap = prov.get("capability")
                 if not cap:
                     sys.exit(f"Component error: provides entry without capability in {name}.{iname}.")
                 providers.setdefault(cap, []).append({
-                    "value": _render_value(prov, blk, cfg, f"{name}.{iname}"),
+                    "value": _render_provided(prov, ctx),
                     "priority": prov.get("priority", 0),
                     "component": name,
                     "instance": iname,

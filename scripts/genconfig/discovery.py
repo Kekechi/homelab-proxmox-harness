@@ -24,6 +24,7 @@ Manifest shape (v1 — see docs/design/component-architecture.md §4):
         required: [<field>, ...]   # validated only when the component is enabled
         optional: [<field>, ...]
         defaults: {<field>: <value>, ...}
+      vars: {<role var>: "<template>", ...}   # own config -> own roles (render.py)
   ansible:
     playbook: <path relative to the component dir>
   env:                        # .envrc contributions
