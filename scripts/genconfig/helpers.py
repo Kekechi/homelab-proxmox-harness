@@ -166,7 +166,10 @@ def atomic_write(path: str, content: str, force: bool = False):
         # Never delete a key the generator did not emit this run: any export
         # line in the existing file whose variable is absent from the newly
         # generated content (operator-added, or from a since-disabled service)
-        # is carried over verbatim instead of silently dropped.
+        # is carried over verbatim instead of silently dropped. Exception: a line
+        # built on _envrc_dir is the generator's own conditional output (e.g. the
+        # AWS_CA_BUNDLE of a since-disabled TLS setup), not an operator's key. It
+        # must go, and could not work here anyway: _envrc_dir is unset by then.
         emitted_vars = set()
         for line in content.splitlines():
             m = re.match(r'^#?\s*export (\w+)=', line)
@@ -175,7 +178,7 @@ def atomic_write(path: str, content: str, force: bool = False):
         carried = []
         for line in existing.splitlines():
             m = re.match(r'^export (\w+)=', line)
-            if m and m.group(1) not in emitted_vars:
+            if m and m.group(1) not in emitted_vars and "_envrc_dir" not in line:
                 carried.append(line)
         if carried:
             merged.append("")

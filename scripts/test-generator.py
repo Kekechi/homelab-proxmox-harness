@@ -827,6 +827,14 @@ class TestEnvrcSmartMerge(unittest.TestCase):
                 f.write(existing)
             return gen.atomic_write(path, generated)
 
+    def test_generator_conditional_line_not_carried(self):
+        """Turning TLS off drops the generated CA bundle line; operator keys stay."""
+        existing = ('export AWS_CA_BUNDLE="${_envrc_dir}/.pki/root_ca.crt"\n'
+                    'export MY_KEY="mine"\n')
+        merged = self._merge(existing, "# nothing conditional emitted\n")
+        self.assertNotIn("AWS_CA_BUNDLE", merged)
+        self.assertIn('export MY_KEY="mine"', merged)
+
     def test_filled_secret_preserved(self):
         """A filled-in secret survives regeneration over its CHANGE_ME slot."""
         existing  = 'export MINIO_ROOT_PASSWORD="realvalue123"\n'
