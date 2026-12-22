@@ -45,6 +45,8 @@ from .discovery import enabled_components, instance_group
 from .helpers import _derive_dns_records
 from .render import InstanceContext, Unset, render_vars
 
+IMPLICIT = "(implicit)"  # provider name of the per-instance dns.record entries
+
 _STATE_FILE = os.path.join(REPO_ROOT, ".genconfig-capabilities.json")
 
 
@@ -91,19 +93,20 @@ def build_providers(cfg: dict, components: dict) -> dict:
         providers.setdefault("dns.record", []).append({
             "value": rec,  # {name, ip, ttl}
             "priority": 0,
-            "component": "(implicit)",
+            "component": IMPLICIT,
             "instance": rec["name"],
         })
     return providers
 
 
 def resolve_consumes(cfg: dict, components: dict, providers: dict,
-                     extra_consumes: dict | None = None) -> tuple[dict, dict]:
+                     extra_consumes: dict | None = None) -> tuple[dict, dict, dict]:
     """Resolve every enabled instance's consumes (and core-level extra_consumes).
 
-    Returns (group_vars, core_vars):
+    Returns (group_vars, core_vars, sources):
       group_vars: {inventory_group: {var: value}}   (values may be lists for many:)
       core_vars:  {var: value} destined for all.vars
+      sources:    {inventory_group (None for core): {var: provenance}}
     """
     enabled = enabled_components(components, cfg)
 
@@ -132,6 +135,20 @@ def resolve_consumes(cfg: dict, components: dict, providers: dict,
             return top[0]["value"]
         return provs[0]["value"]
 
+    def _source(spec: dict) -> str:
+        cap = spec["capability"]
+        provs = providers.get(cap, [])
+        if not provs:
+            return f"{cap} ← no provider"
+        if any(p["component"] == IMPLICIT for p in provs):
+            return f"{cap} ← every enabled instance"
+        if not spec.get("many"):
+            provs = [max(provs, key=lambda p: p["priority"])]
+        return f"{cap} ← " + ", ".join(
+            p["component"] if p["component"] == p["instance"] else f"{p['component']}.{p['instance']}"
+            for p in provs)
+
+    sources: dict = {}
     group_vars: dict = {}
     for name, comp in enabled.items():
         instances = comp["manifest"]["instances"]
@@ -146,15 +163,18 @@ def resolve_consumes(cfg: dict, components: dict, providers: dict,
                 if val is None:
                     continue  # optional and unresolved: the var does not exist
                 group_vars.setdefault(group, {})[var] = val
+                sources.setdefault(group, {})[var] = _source(spec)
                 for flag, flag_val in (spec.get("also_set") or {}).items():
                     group_vars[group][flag] = flag_val
+                    sources[group][flag] = f"set because {spec['capability']} resolved"
 
     core_vars: dict = {}
     for var, spec in (extra_consumes or {}).items():
         val = _resolve_one(var, spec, "core (all.vars)")
         if val is not None:
             core_vars[var] = val
-    return group_vars, core_vars
+            sources.setdefault(None, {})[var] = _source(spec)
+    return group_vars, core_vars, sources
 
 
 def report_reconvergence(cfg: dict, components: dict, providers: dict) -> None:

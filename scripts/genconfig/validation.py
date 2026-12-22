@@ -3,9 +3,43 @@
 What a component's values MEAN is asserted by its own role, never here.
 """
 
+import difflib
 import sys
 
+from .discovery import declared_fields
 from .helpers import validate_cidr
+
+
+def _reject_unknown_keys(svcs: dict, components: dict) -> None:
+    """Every services.<c> key must be declared by the manifest. An undeclared key
+    is read by nothing, so a typo would otherwise just silently lose its value.
+    Disabled components are checked too; all offenders are reported at once."""
+    problems = []
+
+    def _check(blk, known: set, label: str):
+        if not isinstance(blk, dict):
+            return
+        for key in blk:
+            if key in known:
+                continue
+            close = difflib.get_close_matches(str(key), sorted(known), n=1)
+            problems.append(f"{label}.{key}" + (f" (did you mean '{close[0]}'?)" if close else ""))
+
+    for name, svc in svcs.items():
+        instances = components[name]["manifest"]["instances"]
+        if len(instances) == 1:
+            (inst,) = instances.values()
+            _check(svc, declared_fields(inst) | {"enabled"}, f"services.{name}")
+        else:
+            _check(svc, set(instances) | {"enabled"}, f"services.{name}")
+            for iname, inst in instances.items():
+                _check((svc or {}).get(iname), declared_fields(inst), f"services.{name}.{iname}")
+    if problems:
+        sys.exit(
+            "Config error: keys not declared by the component's manifest "
+            "(components/<name>/component.yml, config.required/optional/defaults):\n  - "
+            + "\n  - ".join(problems)
+        )
 
 
 def validate_schema(cfg: dict):
@@ -152,3 +186,6 @@ def validate_schema(cfg: dict):
                     file=sys.stderr,
                 )
                 sys.exit(1)
+
+    # Last: the checks above give more specific messages for known stale keys.
+    _reject_unknown_keys(svcs, components)

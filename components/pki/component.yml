@@ -14,7 +14,7 @@ instances:
       agent_enabled: false
     config:
       required: [node, ip, vm_id]
-      optional: [ansible_user, hostname, network, ca_name,
+      optional: [ansible_user, hostname, resources, network, ca_name,
                  dns_name, dns_ttl, dns_aliases, dns, cloud_init_template_id]
       defaults:
         cloud_init_template_id: 9000
@@ -29,7 +29,7 @@ instances:
     resources: {cores: 1, memory_mb: 512, disk_gb: 8}
     config:
       required: [node, ip, ct_id]
-      optional: [ansible_user, hostname, network, ca_name,
+      optional: [ansible_user, hostname, resources, network, ca_name,
                  dns_name, dns_ttl, dns_aliases, dns]
       defaults:
         hostname: issuing-ca

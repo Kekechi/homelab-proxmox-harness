@@ -66,7 +66,7 @@ FIXTURE = {
             "enabled": True,
             "root_ca": {"node": "n1", "ip": "10.20.30.11/24", "vm_id": 311, "ansible_user": "debian",
                         "hostname": "root-ca", "cloud_init_template_id": 9000,
-                        "cloud_init_template_node": "n1", "dns": False, "network": "lab"},
+                        "dns": False, "network": "lab"},
             "issuing_ca": {"node": "n1", "ip": "10.20.30.12/24", "ct_id": 312, "ansible_user": "root",
                            "hostname": "issuing-ca", "dns_name": "ca", "network": "lab"},
         },
@@ -111,9 +111,15 @@ def _emitters():
     }
 
 
+def _fixture_is_valid():
+    """The fixture must be a config the generator would accept."""
+    gen.validate_schema(FIXTURE)
+
+
 def main():
     update = "--update" in sys.argv
     os.makedirs(GOLDEN_DIR, exist_ok=True)
+    _fixture_is_valid()
     rendered = _emitters()
     failures = []
     for name, content in sorted(rendered.items()):

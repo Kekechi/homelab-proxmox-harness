@@ -24,7 +24,7 @@ import sys
 
 import yaml
 
-from .discovery import instance_config
+from .discovery import declared_fields, env_block, instance_config
 from .helpers import _strip_prefix, resolve_network
 
 _WHOLE_REF = re.compile(r"^\{([^{}]+)\}$")
@@ -39,14 +39,6 @@ def _is_unset(value) -> bool:
     return value is None or value == ""
 
 
-def declared_fields(inst: dict) -> set:
-    """Every config key an instance's manifest declares."""
-    icfg = inst.get("config") or {}
-    return (set(icfg.get("required") or [])
-            | set(icfg.get("optional") or [])
-            | set(icfg.get("defaults") or {}))
-
-
 class InstanceContext:
     """Resolves template references for one component instance."""
 
@@ -59,6 +51,7 @@ class InstanceContext:
         self.name = comp["manifest"]["name"]
         self.where = f"{self.name}.{instance}"
         self.blk = instance_config(cfg, comp, instance)
+        self.env_blk = env_block(cfg, comp, instance)
 
     def _pseudo(self, field: str):
         tls = bool(self.blk.get("tls", False))
@@ -108,6 +101,26 @@ class InstanceContext:
             raise Unset(ref)
         return value
 
+    def source(self, ref: str) -> str:
+        """Where the value behind a reference is set — for provenance comments."""
+        head, dot, rest = ref.partition(".")
+        if dot:
+            return InstanceContext(self.cfg, self.comp, head).source(rest)
+        path = f"services.{self.name}"
+        if len(self.instances) > 1:
+            path += f".{self.instance}"
+        if ref == "domain":
+            return "domain_name"
+        if ref == "network_cidr":
+            net = self.blk.get("network") or self.cfg["infrastructure"].get("default_network")
+            return f"infrastructure.networks.{net}.cidr"
+        if ref == "scheme":
+            return f"{path}.tls"
+        if ref == "host":
+            return f"{path}.{'fqdn' if self.blk.get('tls') and self.blk.get('fqdn') else 'ip'}"
+        field = "ip" if ref == "ip_cidr" else ref
+        return f"{path}.{field}" + ("" if field in self.env_blk else " (manifest default)")
+
     def render(self, template):
         """Render one manifest template (see module docstring)."""
         if not isinstance(template, str):
@@ -154,6 +167,15 @@ def render_vars(ctx: InstanceContext) -> dict:
     return out
 
 
+def var_sources(ctx: InstanceContext) -> dict:
+    """{role var: provenance} for the instance's `vars:` map."""
+    out = {}
+    for var, template in (ctx.instances[ctx.instance].get("vars") or {}).items():
+        refs = [ref for _, ref, _, _ in string.Formatter().parse(template) if ref]
+        out[var] = ", ".join(dict.fromkeys(ctx.source(ref) for ref in refs))
+    return out
+
+
 # --- YAML serialization of rendered values -----------------------------------
 
 def _scalar(value, plain: bool = False) -> str:
@@ -172,11 +194,13 @@ def _flow(value) -> str:
     return _scalar(value)
 
 
-def yaml_var(name: str, value, indent: int, plain: bool = False) -> list[str]:
-    """`name: value` as YAML lines; a list gets one flow-style item per line."""
+def yaml_var(name: str, value, indent: int, plain: bool = False, source: str = "") -> list[str]:
+    """`name: value` as YAML lines; a list gets one flow-style item per line.
+    `source` becomes a trailing provenance comment on the key's line."""
     pad = " " * indent
+    note = f"  # {source}" if source else ""
     if isinstance(value, list) and value:
-        return [f"{pad}{name}:"] + [f"{pad}  - {_flow(item)}" for item in value]
+        return [f"{pad}{name}:{note}"] + [f"{pad}  - {_flow(item)}" for item in value]
     if isinstance(value, (list, dict)):
-        return [f"{pad}{name}: {_flow(value)}"]
-    return [f"{pad}{name}: {_scalar(value, plain)}"]
+        return [f"{pad}{name}: {_flow(value)}{note}"]
+    return [f"{pad}{name}: {_scalar(value, plain)}{note}"]

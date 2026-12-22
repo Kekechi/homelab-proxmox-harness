@@ -157,17 +157,29 @@ def component_order(comp: dict) -> tuple:
     return (comp["manifest"].get("order", 100), comp["manifest"]["name"])
 
 
-def instance_config(cfg: dict, comp: dict, instance_name: str) -> dict:
-    """The merged config block for one instance: env config over manifest defaults.
+def env_block(cfg: dict, comp: dict, instance_name: str) -> dict:
+    """What config/<env>.yml itself sets for one instance.
 
     Single-instance components read services.<component> directly; multi-instance
     ones read services.<component>.<instance>.
     """
     manifest = comp["manifest"]
-    instances = manifest["instances"]
     svc = (cfg.get("services", {}) or {}).get(manifest["name"], {}) or {}
-    blk = svc if len(instances) == 1 else (svc.get(instance_name) or {})
-    defaults = ((instances[instance_name].get("config") or {}).get("defaults") or {})
-    merged = dict(defaults)
-    merged.update(blk if isinstance(blk, dict) else {})
+    blk = svc if len(manifest["instances"]) == 1 else (svc.get(instance_name) or {})
+    return blk if isinstance(blk, dict) else {}
+
+
+def instance_config(cfg: dict, comp: dict, instance_name: str) -> dict:
+    """The merged config block for one instance: env config over manifest defaults."""
+    inst = comp["manifest"]["instances"][instance_name]
+    merged = dict((inst.get("config") or {}).get("defaults") or {})
+    merged.update(env_block(cfg, comp, instance_name))
     return merged
+
+
+def declared_fields(inst: dict) -> set:
+    """Every config key an instance's manifest declares."""
+    icfg = inst.get("config") or {}
+    return (set(icfg.get("required") or [])
+            | set(icfg.get("optional") or [])
+            | set(icfg.get("defaults") or {}))

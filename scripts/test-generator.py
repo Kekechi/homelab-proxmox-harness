@@ -558,7 +558,7 @@ class TestCapabilities(unittest.TestCase):
     def _resolved(self, cfg):
         components = gen.discover_components()
         providers = gen.build_providers(cfg, components)
-        return gen.resolve_consumes(cfg, components, providers, gen.CORE_CONSUMES)
+        return gen.resolve_consumes(cfg, components, providers, gen.CORE_CONSUMES)[:2]
 
     def test_hard_consume_missing_provider_errors(self):
         """log_server enabled without minio (s3.endpoint) → validation error."""
@@ -732,6 +732,52 @@ class TestSelfConfigEngine(unittest.TestCase):
         inv = yaml.safe_load(gen.gen_inventory(make_cfg(services={"splunk": svc}), "sandbox"))
         self.assertEqual(inv["all"]["children"]["splunk"]["vars"],
                          {"splunk_tls_enabled": True, "splunk_domain": "splunk.example.com"})
+
+
+class TestUnknownKeys(unittest.TestCase):
+
+    def _error(self, mutate):
+        cfg = make_cfg()
+        mutate(cfg["services"])
+        with self.assertRaises(SystemExit) as cm:
+            gen.validate_schema(cfg)
+        return str(cm.exception.code)
+
+    def test_typo_is_rejected_with_hint(self):
+        msg = self._error(lambda s: s["minio"].update(fdqn="x"))
+        self.assertIn("services.minio.fdqn (did you mean 'fqdn'?)", msg)
+
+    def test_all_offenders_reported_including_disabled(self):
+        def mutate(s):
+            s["nexus"].update(enabled=False, bogus=1)
+            s["dns"]["dist"]["client_cidr"] = []
+            s["pki"]["rootca"] = {}
+        msg = self._error(mutate)
+        for path in ("services.nexus.bogus", "services.dns.dist.client_cidr", "services.pki.rootca"):
+            self.assertIn(path, msg)
+
+    def test_declared_keys_pass(self):
+        cfg = make_cfg()
+        cfg["services"]["nexus"]["resources"] = {"cores": 4}
+        gen.validate_schema(cfg)
+
+    def test_shipped_examples_use_only_declared_keys(self):
+        import yaml
+        for env in ("sandbox", "production"):
+            with self.subTest(env=env):
+                gen.validate_schema(yaml.safe_load(gen.gen_config_example(env)))
+
+
+class TestProvenance(unittest.TestCase):
+
+    def test_comment_names_env_value_or_manifest_default(self):
+        cfg = make_cfg()
+        out = gen.gen_inventory(cfg, "sandbox")
+        self.assertIn("# services.pki.root_ca.ca_name (manifest default)", out)
+        cfg["services"]["pki"]["root_ca"]["ca_name"] = "X"
+        out = gen.gen_inventory(cfg, "sandbox")
+        self.assertIn("step_ca_root_ca_name: X  # services.pki.root_ca.ca_name\n", out)
+        self.assertIn("# ca.url ← pki.issuing_ca", out)
 
 
 class TestPkiVars(unittest.TestCase):

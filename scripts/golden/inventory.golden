@@ -3,50 +3,55 @@
 
 all:
   vars:
-    ansible_user: ubuntu
-    domain_name: lab.example.com
-    controller_pki_dir: "{{ inventory_dir | dirname | dirname }}/.pki"
-    nexus_apt_proxy: "http://10.20.30.15:8081"
-    nexus_fallback: "fail"
-    common_log_server_address: "10.20.30.16"
-    common_internal_hosts:
+    # core facts
+    ansible_user: ubuntu  # ssh.default_user
+    domain_name: lab.example.com  # domain_name
+    controller_pki_dir: "{{ inventory_dir | dirname | dirname }}/.pki"  # genconfig/config.py
+    nexus_fallback: "fail"  # run parameter — override with -e
+    common_internal_hosts:  # every enabled instance's ip + dns_* fields
       - {ip: "10.20.30.13", fqdn: "auth.lab.example.com"}
       - {ip: "10.20.30.14", fqdn: "dist.lab.example.com"}
       - {ip: "10.20.30.16", fqdn: "log-server.lab.example.com"}
       - {ip: "10.20.30.10", fqdn: "minio.lab.example.com"}
       - {ip: "10.20.30.15", fqdn: "nexus.lab.example.com"}
       - {ip: "10.20.30.12", fqdn: "ca.lab.example.com"}
+    # consumed capabilities
+    common_log_server_address: "10.20.30.16"  # syslog.target ← log_server
+    nexus_apt_proxy: "http://10.20.30.15:8081"  # apt.source ← nexus
   children:
     minio:
       vars:
-        minio_tls_enabled: true
-        minio_domain: minio.lab.example.com
-        minio_endpoint_ip: 10.20.30.10
-        minio_ca_url: "https://ca.lab.example.com"
+        # own config
+        minio_domain: minio.lab.example.com  # services.minio.fqdn
+        minio_endpoint_ip: 10.20.30.10  # services.minio.ip
+        minio_tls_enabled: true  # services.minio.tls
+        # consumed capabilities
+        minio_ca_url: "https://ca.lab.example.com"  # ca.url ← pki.issuing_ca
       hosts:
         minio-server:
           ansible_host: 10.20.30.10
           ansible_user: root
     pki_root_ca:
       vars:
-        step_ca_root_ca_name: Homelab Root CA
+        # own config
+        step_ca_root_ca_name: Homelab Root CA  # services.pki.root_ca.ca_name (manifest default)
       hosts:
         root-ca:
           ansible_host: 10.20.30.11
           ansible_user: debian
     pki_issuing_ca:
       vars:
-        step_ca_issuing_ca_name: Homelab Issuing CA
-        step_ca_issuing_ca_dns: ca.lab.example.com
+        # own config
+        step_ca_issuing_ca_dns: ca.lab.example.com  # domain_name
+        step_ca_issuing_ca_name: Homelab Issuing CA  # services.pki.issuing_ca.ca_name (manifest default)
       hosts:
         issuing-ca:
           ansible_host: 10.20.30.12
           ansible_user: root
     nexus:
       vars:
-        nexus_tls_enabled: false
-        nexus_domain: nexus.lab.example.com
-        nexus_apt_proxy_repos:
+        # own config
+        nexus_apt_proxy_repos:  # services.nexus.apt_proxy_repos
           - {name: "apt-proxy-trixie", remote_url: "http://deb.example.org/debian", distribution: "trixie"}
           - {name: "apt-proxy-trixie-security", remote_url: "http://sec.example.org/debian-security", distribution: "trixie-security"}
           - {name: "apt-proxy-trixie-updates", remote_url: "http://deb.example.org/debian", distribution: "trixie-updates"}
@@ -54,16 +59,20 @@ all:
           - {name: "apt-proxy-powerdns-auth-50", remote_url: "https://repo.example.org/debian", distribution: "trixie-auth-50"}
           - {name: "apt-proxy-powerdns-rec-54", remote_url: "https://repo.example.org/debian", distribution: "trixie-rec-54"}
           - {name: "apt-proxy-dnsdist-21", remote_url: "https://repo.example.org/debian", distribution: "trixie-dnsdist-21"}
-        nexus_raw_hosted_repos:
+        nexus_domain: nexus.lab.example.com  # services.nexus.fqdn
+        nexus_raw_hosted_repos:  # services.nexus.raw_hosted_repos
           - {name: "artifacts"}
-        nexus_ca_url: "https://ca.lab.example.com"
+        nexus_tls_enabled: false  # services.nexus.tls (manifest default)
+        # consumed capabilities
+        nexus_ca_url: "https://ca.lab.example.com"  # ca.url ← pki.issuing_ca
       hosts:
         nexus-server:
           ansible_host: 10.20.30.15
           ansible_user: root
     dns_auth:
       vars:
-        dns_records:
+        # consumed capabilities
+        dns_records:  # dns.record ← every enabled instance
           - {name: "auth", ip: "10.20.30.13", ttl: 3600}
           - {name: "dist", ip: "10.20.30.14", ttl: 3600}
           - {name: "log-server", ip: "10.20.30.16", ttl: 3600}
@@ -76,19 +85,22 @@ all:
           ansible_user: root
     dns_dist:
       vars:
-        pdns_recursor_address: 10.20.30.13
-        pdns_dnsdist_network_cidr: 10.20.30.0/24
-        pdns_dnsdist_client_cidrs:
+        # own config
+        pdns_dnsdist_client_cidrs:  # services.dns.dist.client_cidrs
           - "10.20.10.0/24"
-        dns_collector_syslog_endpoint: "10.20.30.16"
-        pdns_dnsdist_dnstap_enabled: true
+        pdns_dnsdist_network_cidr: 10.20.30.0/24  # infrastructure.networks.lab.cidr
+        pdns_recursor_address: 10.20.30.13  # services.dns.auth.ip
+        # consumed capabilities
+        dns_collector_syslog_endpoint: "10.20.30.16"  # syslog.target ← log_server
+        pdns_dnsdist_dnstap_enabled: true  # set because syslog.target resolved
       hosts:
         dns-dist:
           ansible_host: 10.20.30.14
           ansible_user: root
     log_server:
       vars:
-        otelcol_minio_endpoint: "https://minio.lab.example.com:9000"
+        # consumed capabilities
+        otelcol_minio_endpoint: "https://minio.lab.example.com:9000"  # s3.endpoint ← minio
       hosts:
         log-server:
           ansible_host: 10.20.30.16

@@ -8,7 +8,7 @@ instances:
     resources: {cores: 1, memory_mb: 512, disk_gb: 8}
     config:
       required: [node, ip, ct_id]
-      optional: [ansible_user, hostname, network,
+      optional: [ansible_user, hostname, resources, network,
                  dns_name, dns_ttl, dns_aliases, dns]
       defaults:
         hostname: dns-auth
@@ -21,7 +21,7 @@ instances:
     resources: {cores: 1, memory_mb: 512, disk_gb: 8}
     config:
       required: [node, ip, ct_id]
-      optional: [ansible_user, hostname, network, client_cidrs,
+      optional: [ansible_user, hostname, resources, network, client_cidrs,
                  dns_name, dns_ttl, dns_aliases, dns]
       defaults:
         hostname: dns-dist

@@ -8,7 +8,7 @@ instances:
     resources: {cores: 1, memory_mb: 1024, disk_gb: 100}
     config:
       required: [node, ip, ct_id]
-      optional: [ansible_user, hostname, network,
+      optional: [ansible_user, hostname, resources, network,
                  dns_name, dns_ttl, dns_aliases, dns]
       defaults:
         hostname: log-server

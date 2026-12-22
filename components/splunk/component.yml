@@ -11,7 +11,7 @@ instances:
       start_on_boot: false # operator starts it when actively developing
     config:
       required: [node, ip, vm_id, cloud_init_template_id]
-      optional: [ansible_user, hostname, fqdn, tls, network, hec_port,
+      optional: [ansible_user, hostname, resources, fqdn, tls, network, hec_port,
                  dns_name, dns_ttl, dns_aliases, dns]
       defaults:
         hostname: splunk-server
