@@ -131,6 +131,9 @@ fi
 if active minio && [[ "$KEEP_MINIO" != 1 ]]; then
     banner minio
     bash "${SELF_DIR}/recreate-minio.sh" "$ENV"
+    # Before the play, not after it: the role reads its root credentials from the
+    # environment, and the secrets phase may have only just written them to .envrc.
+    load_envrc
     log "Provisioning MinIO via Ansible..."
     # Cold rebuild: Nexus does not exist yet, so base packages MUST fall back to
     # upstream. nexus_fallback defaults to 'fail' (see apt-fallback-policy.md);
