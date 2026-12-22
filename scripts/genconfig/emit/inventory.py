@@ -5,11 +5,11 @@ manifests (instances.<i>.group) plus the ad-hoc `hosts:` section. Only ENABLED
 components appear in the inventory — a disabled component contributes no group,
 no /etc/hosts entry, and no DNS record.
 
-Cross-component values arrive via CAPABILITY RESOLUTION (see
-genconfig/capabilities.py): each instance's manifest consumes: block names the
-vars injected into its group; CORE_CONSUMES feeds all.vars for the shared
-common role. _self_vars below holds only vars derived from a component's OWN
-config (TLS flags, its FQDN, its ACL) — never a reach into another component.
+Group vars have exactly two sources, both declared in the manifest and neither
+known to this module by name:
+  vars:      the component's OWN config, rendered by genconfig/render.py
+  consumes:  other components' values, resolved by genconfig/capabilities.py
+CORE_CONSUMES feeds all.vars for the shared common role.
 """
 
 import sys
@@ -22,32 +22,8 @@ from ..discovery import (
     instance_group,
 )
 from ..capabilities import CORE_CONSUMES, build_providers, resolve_consumes
-from ..helpers import _derive_dns_records, _strip_prefix, resolve_network, validate_domain_name
+from ..helpers import _derive_dns_records, _strip_prefix, validate_domain_name
 from ..render import InstanceContext, render_vars, yaml_var
-
-
-def _self_vars(group: str, blk: dict, cfg: dict, enabled_svcs: dict,
-               networks: dict, default_network) -> list[str]:
-    """Per-group vars derived from the component's OWN config only. Anything
-    that reaches into another component goes through capability resolution."""
-    lines: list[str] = []
-
-    if group == "dns_dist":
-        auth_blk = (enabled_svcs.get("dns", {}) or {}).get("auth", {})
-        recursor_ip = _strip_prefix(auth_blk.get("ip", ""))  # sibling instance — same component
-        dist_net = resolve_network(blk, networks, default_network, "dns.dist")
-        network_cidr = dist_net["cidr"]
-        client_cidrs = blk.get("client_cidrs", [])
-        seen_cidrs: list[str] = []
-        for cidr in [network_cidr] + list(client_cidrs):
-            if cidr not in seen_cidrs:
-                seen_cidrs.append(cidr)
-        lines.append(f"        pdns_recursor_address: {recursor_ip}")
-        lines.append(f"        pdns_dnsdist_acl_cidrs:")
-        for cidr in seen_cidrs:
-            lines.append(f'          - "{cidr}"')
-
-    return lines
 
 
 def _group_var_lines(self_vars: dict, cap_vars: dict, where: str) -> list[str]:
@@ -70,9 +46,6 @@ def gen_inventory(cfg: dict, env: str, components: dict | None = None) -> str:
     default_user = ssh.get("default_user", "ubuntu")
     domain_name = cfg.get("domain_name", "")
     validate_domain_name(domain_name, "domain_name")
-    infra = cfg.get("infrastructure", {})
-    networks = infra.get("networks", {})
-    default_network = infra.get("default_network")
 
     components = components or discover_components()
     enabled = enabled_components(components, cfg)
@@ -133,11 +106,8 @@ def gen_inventory(cfg: dict, env: str, components: dict | None = None) -> str:
                 hostname = blk.get("hostname") or (name if single else iname)
                 host_ip = _strip_prefix(blk["ip"])
                 lines.append(f"    {group}:")
-                # NOTE: each group emits at most one `vars:` block — self vars
-                # first, then capability-resolved vars (sorted).
-                var_lines = _self_vars(group, blk, cfg, enabled_svcs, networks, default_network)
                 ctx = InstanceContext(cfg, comp, iname)
-                var_lines += _group_var_lines(
+                var_lines = _group_var_lines(
                     render_vars(ctx), cap_group_vars.get(group, {}), ctx.where)
                 if var_lines:
                     lines.append(f"      vars:")

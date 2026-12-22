@@ -10,7 +10,8 @@
 # Required variables (set via make configure):
 #   domain_name              — internal DNS zone
 #   pdns_recursor_address    — IP of PowerDNS Recursor (generator-emitted group var)
-#   pdns_dnsdist_acl_cidrs   — allowed client CIDRs (generator-emitted group var)
+#   pdns_dnsdist_network_cidr — dnsdist's own network (generator-emitted group var)
+#   pdns_dnsdist_client_cidrs — extra client networks (generator-emitted group var)
 #
 # Ordering dependency:
 #   dns-setup.yml must complete first — DNSdist forwards all queries to the

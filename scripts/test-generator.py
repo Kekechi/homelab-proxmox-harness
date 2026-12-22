@@ -432,86 +432,31 @@ class TestInventoryOutput(unittest.TestCase):
     def _inv(self, cfg):
         return gen.gen_inventory(cfg, "sandbox")
 
-    def test_dns_dist_acl_uses_dist_network_cidr(self):
-        """pdns_dnsdist_acl_cidrs base CIDR comes from dns.dist's network, not a global cidr."""
-        import copy
+    def _dist_vars(self, cfg):
+        import yaml
+        return yaml.safe_load(self._inv(cfg))["all"]["children"]["dns_dist"]["vars"]
+
+    def test_dns_dist_gets_acl_inputs(self):
+        """The generator hands over facts; the role computes the ACL from them."""
+        v = self._dist_vars(make_cfg())
+        self.assertEqual(v["pdns_dnsdist_network_cidr"], "10.10.40.0/24")
+        self.assertEqual(v["pdns_dnsdist_client_cidrs"], ["10.10.10.0/24"])
+        self.assertEqual(v["pdns_recursor_address"], "10.10.40.12")  # sibling instance
+        self.assertNotIn("pdns_dnsdist_acl_cidrs", v)
+
+    def test_dns_dist_network_cidr_follows_its_network(self):
+        """{network_cidr} is dns.dist's own network, not the default one."""
         cfg = make_cfg()
         cfg["infrastructure"]["networks"]["lan"] = {
-            "bridge":  "lan",
-            "cidr":    "10.10.10.0/24",
-            "gateway": "10.10.10.1",
-            "vlan_id": None,
-        }
-        cfg["infrastructure"]["default_network"] = None
-        cfg["services"]["minio"]["network"]             = "lab"
-        cfg["services"]["pki"]["root_ca"]["network"]    = "lab"
-        cfg["services"]["pki"]["issuing_ca"]["network"] = "lab"
-        cfg["services"]["dns"]["auth"]["network"]       = "lab"
-        cfg["services"]["dns"]["dist"]["network"]       = "lan"
-        cfg["services"]["dns"]["dist"]["client_cidrs"]  = []
-
-        out = self._inv(cfg)
-        # Base ACL CIDR should be the lan network (where dist lives), not lab
-        self.assertIn("10.10.10.0/24", out)
-        # lab CIDR should NOT be in the dist ACL (no client_cidrs from lab)
-        # (It may appear elsewhere in inventory for other hosts, so check only ACL context)
-        lines = out.splitlines()
-        acl_block = False
-        acl_lines = []
-        for line in lines:
-            if "pdns_dnsdist_acl_cidrs" in line:
-                acl_block = True
-            if acl_block:
-                acl_lines.append(line)
-                if acl_lines and not line.startswith("          ") and len(acl_lines) > 1:
-                    break
-        self.assertTrue(any("10.10.10.0/24" in l for l in acl_lines))
-        self.assertFalse(any("10.10.40.0/24" in l for l in acl_lines))
-
-    def test_dns_dist_acl_deduplication(self):
-        """client_cidrs overlapping with base network CIDR → appears only once."""
-        import copy
-        cfg = make_cfg()
-        # dist is on lab; client_cidrs also includes lab CIDR
-        cfg["services"]["dns"]["dist"]["client_cidrs"] = ["10.10.40.0/24"]
-
-        out = self._inv(cfg)
-        # Count occurrences of lab CIDR in the ACL block
-        count = out.count("10.10.40.0/24")
-        self.assertEqual(count, 1, f"Expected CIDR deduplicated to 1 occurrence, got {count}")
-
-    def test_dns_dist_acl_client_cidrs_third_network(self):
-        """client_cidrs from a network not used by any service still appears in ACL."""
-        import copy
-        cfg = make_cfg()
-        cfg["services"]["dns"]["dist"]["client_cidrs"] = ["192.168.100.0/24"]
-
-        out = self._inv(cfg)
-        # The base CIDR (lab) + the client cidr should both appear
-        self.assertIn("10.10.40.0/24", out)
-        self.assertIn("192.168.100.0/24", out)
+            "bridge": "lan", "cidr": "10.10.10.0/24", "gateway": "10.10.10.1", "vlan_id": None}
+        cfg["services"]["dns"]["dist"]["network"] = "lan"
+        self.assertEqual(self._dist_vars(cfg)["pdns_dnsdist_network_cidr"], "10.10.10.0/24")
 
     def test_dns_dist_no_client_cidrs(self):
-        """dns.dist with no client_cidrs → only base network CIDR in ACL."""
-        import copy
+        """client_cidrs omitted -> the manifest default (empty list), still emitted."""
         cfg = make_cfg()
-        cfg["services"]["dns"]["dist"]["client_cidrs"] = []
-
-        out = self._inv(cfg)
-        lines = out.splitlines()
-        acl_lines = []
-        collecting = False
-        for line in lines:
-            if "pdns_dnsdist_acl_cidrs" in line:
-                collecting = True
-            if collecting:
-                acl_lines.append(line)
-                if collecting and line.strip().startswith("-"):
-                    continue
-                elif collecting and len(acl_lines) > 1 and not line.strip().startswith("-"):
-                    break
-        cidr_entries = [l for l in acl_lines if l.strip().startswith("-")]
-        self.assertEqual(len(cidr_entries), 1, f"Expected 1 ACL entry, got {len(cidr_entries)}: {cidr_entries}")
+        del cfg["services"]["dns"]["dist"]["client_cidrs"]
+        self.assertEqual(self._dist_vars(cfg)["pdns_dnsdist_client_cidrs"], [])
 
     def test_sparse_no_dns_no_dns_groups(self):
         """Config without dns section → no dns_auth or dns_dist groups in inventory."""

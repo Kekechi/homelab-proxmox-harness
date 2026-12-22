@@ -25,6 +25,12 @@ instances:
                  dns_name, dns_ttl, dns_aliases, dns]
       defaults:
         hostname: dns-dist
+        client_cidrs: []
+    vars:
+      # Facts only — the role computes the effective ACL from the two CIDR vars.
+      pdns_recursor_address: "{auth.ip}"
+      pdns_dnsdist_network_cidr: "{network_cidr}"
+      pdns_dnsdist_client_cidrs: "{client_cidrs}"
     provides:
       - capability: dns.resolver
         value: "{ip}" # the single advertised resolver (DHCP / TF dns_servers)

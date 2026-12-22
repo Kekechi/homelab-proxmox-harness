@@ -14,11 +14,15 @@
     that:
       - pdns_recursor_address is defined
       - pdns_recursor_address | length > 0
-      - pdns_dnsdist_acl_cidrs is defined
-      - pdns_dnsdist_acl_cidrs | length > 0
+      - pdns_dnsdist_network_cidr is defined
+      - pdns_dnsdist_network_cidr | length > 0
+      - pdns_dnsdist_client_cidrs is defined
+      - pdns_dnsdist_client_cidrs is sequence and pdns_dnsdist_client_cidrs is not string
       - domain_name is defined
       - domain_name | length > 0
-    fail_msg: "pdns_recursor_address, pdns_dnsdist_acl_cidrs, and domain_name must be defined. Run: make configure"
+    fail_msg: >-
+      pdns_recursor_address, pdns_dnsdist_network_cidr, pdns_dnsdist_client_cidrs (a list)
+      and domain_name must be defined. Run: make configure
 
 - name: Install DNSdist packages via vendor APT repo
   ansible.builtin.include_tasks: apt.yml

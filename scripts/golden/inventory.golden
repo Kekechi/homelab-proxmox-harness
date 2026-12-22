@@ -71,8 +71,8 @@ all:
     dns_dist:
       vars:
         pdns_recursor_address: 10.20.30.13
-        pdns_dnsdist_acl_cidrs:
-          - "10.20.30.0/24"
+        pdns_dnsdist_network_cidr: 10.20.30.0/24
+        pdns_dnsdist_client_cidrs:
           - "10.20.10.0/24"
         dns_collector_syslog_endpoint: "10.20.30.16"
         pdns_dnsdist_dnstap_enabled: true
