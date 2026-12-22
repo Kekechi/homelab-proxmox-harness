@@ -9,6 +9,9 @@ User={{ step_ca_user }}
 Group={{ step_ca_group }}
 WorkingDirectory={{ step_ca_home }}
 Environment=STEPPATH={{ step_ca_home }}/authorities/{{ step_ca_issuing_context }}
+# A package upgrade replaces the binary and drops its permission to bind port 443, so restore
+# it at every start. "+" runs this one command as root.
+ExecStartPre=+/usr/sbin/setcap cap_net_bind_service=ep /usr/bin/step-ca
 ExecStart=/usr/bin/step-ca --password-file {{ step_ca_home }}/authorities/{{ step_ca_issuing_context }}/secrets/ca-password
 Restart=on-failure
 RestartSec=5
