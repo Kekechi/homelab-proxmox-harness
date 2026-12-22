@@ -59,6 +59,9 @@
       Fetch from: https://download.sonatype.com/nexus/3/nexus-{{ nexus_version }}-linux-x86_64.tar.gz.sha256
       Set it in ansible/roles/nexus/defaults/main.yml.
 
+- name: Validate configured repositories
+  ansible.builtin.include_tasks: validate.yml
+
 - name: Install Nexus (disk, tarball, user, dirs)
   ansible.builtin.include_tasks: install.yml
 

@@ -258,7 +258,7 @@ step ca provisioner list \
 ```
 
 The root cert was already fetched to the controller staging dir during Step 5 — it lives
-at `.pki/root_ca.crt` in the repo root (the `step_ca_controller_staging_dir`). The `common` role
+at `.pki/root_ca.crt` in the repo root (`controller_pki_dir`). The `common` role
 distributes it to managed hosts from there.
 
 It is also downloadable from step-ca's built-in API if you need a fresh copy:

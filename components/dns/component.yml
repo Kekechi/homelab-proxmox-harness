@@ -8,7 +8,7 @@ instances:
     resources: {cores: 1, memory_mb: 512, disk_gb: 8}
     config:
       required: [node, ip, ct_id]
-      optional: [ansible_user, hostname, network,
+      optional: [ansible_user, hostname, resources, network,
                  dns_name, dns_ttl, dns_aliases, dns]
       defaults:
         hostname: dns-auth
@@ -21,10 +21,16 @@ instances:
     resources: {cores: 1, memory_mb: 512, disk_gb: 8}
     config:
       required: [node, ip, ct_id]
-      optional: [ansible_user, hostname, network, client_cidrs,
+      optional: [ansible_user, hostname, resources, network, client_cidrs,
                  dns_name, dns_ttl, dns_aliases, dns]
       defaults:
         hostname: dns-dist
+        client_cidrs: []
+    vars:
+      # Facts only — the role computes the effective ACL from the two CIDR vars.
+      pdns_recursor_address: "{auth.ip}"
+      pdns_dnsdist_network_cidr: "{network_cidr}"
+      pdns_dnsdist_client_cidrs: "{client_cidrs}"
     provides:
       - capability: dns.resolver
         value: "{ip}" # the single advertised resolver (DHCP / TF dns_servers)

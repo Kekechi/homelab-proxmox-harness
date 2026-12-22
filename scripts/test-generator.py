@@ -125,7 +125,7 @@ BASE_NEXUS = {
     "ansible_user": "root",
     "hostname":     "nexus",
     "network":      "lab",
-    # the IaC-required repo set (validate_nexus_apt_proxy_repos enforces it)
+    # the IaC-required repo set (the nexus role asserts it)
     "apt_proxy_repos": [
         {"name": "apt-proxy-trixie", "remote_url": "http://deb.example.org/debian", "distribution": "trixie"},
         {"name": "apt-proxy-trixie-security", "remote_url": "http://sec.example.org/debian-security", "distribution": "trixie-security"},
@@ -432,86 +432,31 @@ class TestInventoryOutput(unittest.TestCase):
     def _inv(self, cfg):
         return gen.gen_inventory(cfg, "sandbox")
 
-    def test_dns_dist_acl_uses_dist_network_cidr(self):
-        """pdns_dnsdist_acl_cidrs base CIDR comes from dns.dist's network, not a global cidr."""
-        import copy
+    def _dist_vars(self, cfg):
+        import yaml
+        return yaml.safe_load(self._inv(cfg))["all"]["children"]["dns_dist"]["vars"]
+
+    def test_dns_dist_gets_acl_inputs(self):
+        """The generator hands over facts; the role computes the ACL from them."""
+        v = self._dist_vars(make_cfg())
+        self.assertEqual(v["pdns_dnsdist_network_cidr"], "10.10.40.0/24")
+        self.assertEqual(v["pdns_dnsdist_client_cidrs"], ["10.10.10.0/24"])
+        self.assertEqual(v["pdns_recursor_address"], "10.10.40.12")  # sibling instance
+        self.assertNotIn("pdns_dnsdist_acl_cidrs", v)
+
+    def test_dns_dist_network_cidr_follows_its_network(self):
+        """{network_cidr} is dns.dist's own network, not the default one."""
         cfg = make_cfg()
         cfg["infrastructure"]["networks"]["lan"] = {
-            "bridge":  "lan",
-            "cidr":    "10.10.10.0/24",
-            "gateway": "10.10.10.1",
-            "vlan_id": None,
-        }
-        cfg["infrastructure"]["default_network"] = None
-        cfg["services"]["minio"]["network"]             = "lab"
-        cfg["services"]["pki"]["root_ca"]["network"]    = "lab"
-        cfg["services"]["pki"]["issuing_ca"]["network"] = "lab"
-        cfg["services"]["dns"]["auth"]["network"]       = "lab"
-        cfg["services"]["dns"]["dist"]["network"]       = "lan"
-        cfg["services"]["dns"]["dist"]["client_cidrs"]  = []
-
-        out = self._inv(cfg)
-        # Base ACL CIDR should be the lan network (where dist lives), not lab
-        self.assertIn("10.10.10.0/24", out)
-        # lab CIDR should NOT be in the dist ACL (no client_cidrs from lab)
-        # (It may appear elsewhere in inventory for other hosts, so check only ACL context)
-        lines = out.splitlines()
-        acl_block = False
-        acl_lines = []
-        for line in lines:
-            if "pdns_dnsdist_acl_cidrs" in line:
-                acl_block = True
-            if acl_block:
-                acl_lines.append(line)
-                if acl_lines and not line.startswith("          ") and len(acl_lines) > 1:
-                    break
-        self.assertTrue(any("10.10.10.0/24" in l for l in acl_lines))
-        self.assertFalse(any("10.10.40.0/24" in l for l in acl_lines))
-
-    def test_dns_dist_acl_deduplication(self):
-        """client_cidrs overlapping with base network CIDR → appears only once."""
-        import copy
-        cfg = make_cfg()
-        # dist is on lab; client_cidrs also includes lab CIDR
-        cfg["services"]["dns"]["dist"]["client_cidrs"] = ["10.10.40.0/24"]
-
-        out = self._inv(cfg)
-        # Count occurrences of lab CIDR in the ACL block
-        count = out.count("10.10.40.0/24")
-        self.assertEqual(count, 1, f"Expected CIDR deduplicated to 1 occurrence, got {count}")
-
-    def test_dns_dist_acl_client_cidrs_third_network(self):
-        """client_cidrs from a network not used by any service still appears in ACL."""
-        import copy
-        cfg = make_cfg()
-        cfg["services"]["dns"]["dist"]["client_cidrs"] = ["192.168.100.0/24"]
-
-        out = self._inv(cfg)
-        # The base CIDR (lab) + the client cidr should both appear
-        self.assertIn("10.10.40.0/24", out)
-        self.assertIn("192.168.100.0/24", out)
+            "bridge": "lan", "cidr": "10.10.10.0/24", "gateway": "10.10.10.1", "vlan_id": None}
+        cfg["services"]["dns"]["dist"]["network"] = "lan"
+        self.assertEqual(self._dist_vars(cfg)["pdns_dnsdist_network_cidr"], "10.10.10.0/24")
 
     def test_dns_dist_no_client_cidrs(self):
-        """dns.dist with no client_cidrs → only base network CIDR in ACL."""
-        import copy
+        """client_cidrs omitted -> the manifest default (empty list), still emitted."""
         cfg = make_cfg()
-        cfg["services"]["dns"]["dist"]["client_cidrs"] = []
-
-        out = self._inv(cfg)
-        lines = out.splitlines()
-        acl_lines = []
-        collecting = False
-        for line in lines:
-            if "pdns_dnsdist_acl_cidrs" in line:
-                collecting = True
-            if collecting:
-                acl_lines.append(line)
-                if collecting and line.strip().startswith("-"):
-                    continue
-                elif collecting and len(acl_lines) > 1 and not line.strip().startswith("-"):
-                    break
-        cidr_entries = [l for l in acl_lines if l.strip().startswith("-")]
-        self.assertEqual(len(cidr_entries), 1, f"Expected 1 ACL entry, got {len(cidr_entries)}: {cidr_entries}")
+        del cfg["services"]["dns"]["dist"]["client_cidrs"]
+        self.assertEqual(self._dist_vars(cfg)["pdns_dnsdist_client_cidrs"], [])
 
     def test_sparse_no_dns_no_dns_groups(self):
         """Config without dns section → no dns_auth or dns_dist groups in inventory."""
@@ -613,7 +558,7 @@ class TestCapabilities(unittest.TestCase):
     def _resolved(self, cfg):
         components = gen.discover_components()
         providers = gen.build_providers(cfg, components)
-        return gen.resolve_consumes(cfg, components, providers, gen.CORE_CONSUMES)
+        return gen.resolve_consumes(cfg, components, providers, gen.CORE_CONSUMES)[:2]
 
     def test_hard_consume_missing_provider_errors(self):
         """log_server enabled without minio (s3.endpoint) → validation error."""
@@ -682,6 +627,190 @@ class TestCapabilities(unittest.TestCase):
         cfg = make_cfg(services=services)
         _, core_vars = self._resolved(cfg)
         self.assertEqual(core_vars["nexus_apt_proxy"], "")
+
+# ---------------------------------------------------------------------------
+# Self-config engine (manifest vars: -> role vars) tests
+# ---------------------------------------------------------------------------
+
+def make_component(vars_a, *, config_a=None, provides_a=None):
+    """Synthetic two-instance component — the engine must know no real names."""
+    return {"widget": {"dir": "", "source": "public", "manifest": {
+        "name": "widget",
+        "instances": {
+            "a": {"kind": "lxc", "vars": vars_a, "provides": provides_a or [],
+                  "config": config_a or {"required": ["node", "ip"],
+                                         "optional": ["fqdn", "tls", "items", "opts"],
+                                         "defaults": {"port": 9000}}},
+            "b": {"kind": "lxc", "config": {"required": ["node", "ip"], "optional": ["fqdn"]}},
+        },
+    }}}
+
+
+class TestSelfConfigEngine(unittest.TestCase):
+
+    BLK = {"enabled": True,
+           "a": {"node": "pve", "ip": "10.10.40.30/24"},
+           "b": {"node": "pve", "ip": "10.10.40.31/24"}}
+
+    def _render(self, vars_a, **fields):
+        import copy
+        svc = copy.deepcopy(self.BLK)
+        svc["a"].update(fields)
+        comps = make_component(vars_a)
+        ctx = gen.InstanceContext(make_cfg(services={"widget": svc}), comps["widget"], "a")
+        return gen.render_vars(ctx)
+
+    def test_whole_reference_keeps_type(self):
+        out = self._render(
+            {"w_tls": "{tls}", "w_items": "{items}", "w_opts": "{opts}", "w_port": "{port}"},
+            tls=True, items=["x", {"n": 1}], opts={"k": False})
+        self.assertEqual(out, {"w_tls": True, "w_items": ["x", {"n": 1}],
+                               "w_opts": {"k": False}, "w_port": 9000})
+
+    def test_false_and_empty_list_are_values(self):
+        out = self._render({"w_tls": "{tls}", "w_items": "{items}"}, tls=False, items=[])
+        self.assertEqual(out, {"w_tls": False, "w_items": []})
+
+    def test_interpolation_and_pseudo_fields(self):
+        out = self._render({
+            "url": "{scheme}://{host}:{port}", "bare": "{ip}", "cidr": "{ip_cidr}",
+            "name": "a.{domain}", "net": "{network_cidr}", "peer": "{b.ip}",
+        }, tls=True, fqdn="a.example.com")
+        self.assertEqual(out, {
+            "url": "https://a.example.com:9000", "bare": "10.10.40.30",
+            "cidr": "10.10.40.30/24", "name": "a.test.example.com",
+            "net": "10.10.40.0/24", "peer": "10.10.40.31"})
+
+    def test_unset_optional_field_yields_no_var(self):
+        self.assertEqual(self._render({"w": "{fqdn}", "x": "{b.fqdn}", "y": "u-{fqdn}"}), {})
+
+    def test_manifest_mistakes_exit(self):
+        for template in ("{fdqn}", "{other.ip}", "x-{items}", "{ip!r}", "{ip:>9}", "{ip", 8080):
+            with self.subTest(template=template), self.assertRaises(SystemExit) as cm:
+                self._render({"w": template}, items=[1])
+            self.assertIn("widget.a", str(cm.exception.code))
+
+    def test_provider_with_unset_field_exits(self):
+        comps = make_component({}, provides_a=[{"capability": "x.y", "value": "http://{fqdn}"}])
+        with self.assertRaises(SystemExit) as cm:
+            gen.build_providers(make_cfg(services={"widget": self.BLK}), comps)
+        self.assertIn("x.y", str(cm.exception.code))
+
+    def test_provides_can_reuse_own_var(self):
+        comps = make_component({"w_name": "a.{domain}"}, provides_a=[
+            {"capability": "x.y", "value": "https://{vars.w_name}"}])
+        provs = gen.build_providers(make_cfg(services={"widget": self.BLK}), comps)
+        self.assertEqual(provs["x.y"][0]["value"], "https://a.test.example.com")
+
+    def test_vars_cannot_reference_vars(self):
+        with self.assertRaises(SystemExit):
+            self._render({"w": "{ip}", "x": "{vars.w}"})
+
+    def test_var_in_both_channels_exits(self):
+        comps = make_component({"w": "{ip}"}, provides_a=[{"capability": "x.y", "value": "{ip}"}])
+        comps["widget"]["manifest"]["instances"]["a"]["consumes"] = {"w": {"capability": "x.y"}}
+        with self.assertRaises(SystemExit) as cm:
+            gen.gen_inventory(make_cfg(services={"widget": self.BLK}), "sandbox", comps)
+        self.assertIn("both vars: and consumes:", str(cm.exception.code))
+
+    def test_yaml_var_round_trips(self):
+        """Whatever a value contains, YAML reads back exactly that value."""
+        import yaml
+        nasty = ['a"b', "a, b}", "true", "123", "1.0", "", "line\nbreak", "#c", "k: v", "*x",
+                 "back\\slash", "\U0001f600", True, 7, None, "x" * 300]
+        for value in nasty + [nasty, [{"n": v} for v in nasty], {"deep": {"l": nasty}}, [], {}]:
+            for plain in (True, False):
+                with self.subTest(value=value, plain=plain):
+                    text = "\n".join(gen.yaml_var("v", value, 4, plain))
+                    self.assertEqual(yaml.safe_load(text), {"v": value})
+
+    def test_splunk_self_vars(self):
+        """splunk is disabled in the golden fixture — cover its mapping here."""
+        import yaml
+        svc = {"enabled": True, "node": "pve", "ip": "10.10.40.17/24", "vm_id": 217,
+               "cloud_init_template_id": 9002, "fqdn": "splunk.example.com", "tls": True}
+        inv = yaml.safe_load(gen.gen_inventory(make_cfg(services={"splunk": svc}), "sandbox"))
+        self.assertEqual(inv["all"]["children"]["splunk"]["vars"],
+                         {"splunk_tls_enabled": True, "splunk_domain": "splunk.example.com"})
+
+
+class TestUnknownKeys(unittest.TestCase):
+
+    def _error(self, mutate):
+        cfg = make_cfg()
+        mutate(cfg["services"])
+        with self.assertRaises(SystemExit) as cm:
+            gen.validate_schema(cfg)
+        return str(cm.exception.code)
+
+    def test_typo_is_rejected_with_hint(self):
+        msg = self._error(lambda s: s["minio"].update(fdqn="x"))
+        self.assertIn("services.minio.fdqn (did you mean 'fqdn'?)", msg)
+
+    def test_all_offenders_reported_including_disabled(self):
+        def mutate(s):
+            s["nexus"].update(enabled=False, bogus=1)
+            s["dns"]["dist"]["client_cidr"] = []
+            s["pki"]["rootca"] = {}
+        msg = self._error(mutate)
+        for path in ("services.nexus.bogus", "services.dns.dist.client_cidr", "services.pki.rootca"):
+            self.assertIn(path, msg)
+
+    def test_declared_keys_pass(self):
+        cfg = make_cfg()
+        cfg["services"]["nexus"]["resources"] = {"cores": 4}
+        gen.validate_schema(cfg)
+
+    def test_shipped_examples_use_only_declared_keys(self):
+        import yaml
+        for env in ("sandbox", "production"):
+            with self.subTest(env=env):
+                gen.validate_schema(yaml.safe_load(gen.gen_config_example(env)))
+
+
+class TestProvenance(unittest.TestCase):
+
+    def test_comment_names_env_value_or_manifest_default(self):
+        cfg = make_cfg()
+        out = gen.gen_inventory(cfg, "sandbox")
+        self.assertIn("# services.pki.root_ca.ca_name (manifest default)", out)
+        cfg["services"]["pki"]["root_ca"]["ca_name"] = "X"
+        out = gen.gen_inventory(cfg, "sandbox")
+        self.assertIn("step_ca_root_ca_name: X  # services.pki.root_ca.ca_name\n", out)
+        self.assertIn("# ca.url ← pki.issuing_ca", out)
+
+
+class TestPkiVars(unittest.TestCase):
+
+    def test_ca_hostname_and_names(self):
+        """ca.url and the CA's own DNS name come from one derivation; ca_name
+        falls back to the manifest default and yields to config."""
+        import yaml
+        cfg = make_cfg()
+        cfg["services"]["pki"]["root_ca"]["ca_name"] = "Custom Root"
+        groups = yaml.safe_load(gen.gen_inventory(cfg, "sandbox"))["all"]["children"]
+        self.assertEqual(groups["pki_root_ca"]["vars"], {"step_ca_root_ca_name": "Custom Root"})
+        issuing = groups["pki_issuing_ca"]["vars"]
+        self.assertEqual(issuing["step_ca_issuing_ca_name"], "Homelab Issuing CA")
+        self.assertEqual(groups["minio"]["vars"]["minio_ca_url"],
+                         "https://" + issuing["step_ca_issuing_ca_dns"])
+
+
+class TestRetiredGroupVars(unittest.TestCase):
+
+    def test_only_generated_files_removed(self):
+        import contextlib, tempfile
+        with tempfile.TemporaryDirectory() as d:
+            for rel, text in (("g/vars.yml", "# Generated by scripts/generate-configs.py from x\na: 1\n"),
+                              ("all/mine.yml", "---\na: 1\n")):
+                os.makedirs(os.path.dirname(os.path.join(d, rel)))
+                with open(os.path.join(d, rel), "w") as f:
+                    f.write(text)
+            with contextlib.redirect_stdout(io.StringIO()):
+                gen.remove_retired_group_vars(d)
+            self.assertEqual(sorted(os.listdir(d)), ["all"])
+            self.assertTrue(os.path.exists(os.path.join(d, "all", "mine.yml")))
+
 
 # ---------------------------------------------------------------------------
 # .envrc smart-merge tests (atomic_write)

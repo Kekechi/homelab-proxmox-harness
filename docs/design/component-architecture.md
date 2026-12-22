@@ -144,6 +144,24 @@ Initial capability set expected from migrating the six public components:
 `dns.resolver`, `dns.record`, `ca.url`, `ca.trust`, `syslog.target`, `apt.source`,
 `s3.endpoint`. Named during migration, not designed up front.
 
+### Self-config and value placement
+
+Capabilities cover values that cross components. A component's *own* config reaches its own
+roles through the manifest's per-instance `vars:` map, rendered by the same template engine
+(`docs/design/component-self-config.md`). To place any value, ask in order:
+
+1. **Is it a secret?** `.envrc`; the manifest `env:` declares its name.
+2. **Does another component need it?** The owner `provides:`, the user `consumes:`. A
+   consumer's defaults never hold a provider's value.
+3. **Can it differ per environment or instance?** `config/<env>.yml`, with its default in
+   the manifest's `config.defaults`; `vars:` maps it to the role's var name.
+4. **Otherwise it is a constant, or computed from the above.** The role: `defaults/` for
+   constants, Jinja for computation. Shared by several of the component's roles → a
+   vars-only role.
+
+The generator resolves facts; roles decide policy and assert what their values mean. The
+core owns only what no component owns: the controller layout, run parameters, the domain.
+
 ## 6. Behavioral extension (logic: provider push, bounded by seams)
 
 When an extension is *behavior* on hosts the extending component does not own (join every

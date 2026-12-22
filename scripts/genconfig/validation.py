@@ -1,8 +1,45 @@
-"""genconfig.validation — config schema + Nexus repo validation (exits on error)."""
+"""genconfig.validation — generic config schema validation (exits on error).
 
+What a component's values MEAN is asserted by its own role, never here.
+"""
+
+import difflib
 import sys
 
+from .discovery import declared_fields
 from .helpers import validate_cidr
+
+
+def _reject_unknown_keys(svcs: dict, components: dict) -> None:
+    """Every services.<c> key must be declared by the manifest. An undeclared key
+    is read by nothing, so a typo would otherwise just silently lose its value.
+    Disabled components are checked too; all offenders are reported at once."""
+    problems = []
+
+    def _check(blk, known: set, label: str):
+        if not isinstance(blk, dict):
+            return
+        for key in blk:
+            if key in known:
+                continue
+            close = difflib.get_close_matches(str(key), sorted(known), n=1)
+            problems.append(f"{label}.{key}" + (f" (did you mean '{close[0]}'?)" if close else ""))
+
+    for name, svc in svcs.items():
+        instances = components[name]["manifest"]["instances"]
+        if len(instances) == 1:
+            (inst,) = instances.values()
+            _check(svc, declared_fields(inst) | {"enabled"}, f"services.{name}")
+        else:
+            _check(svc, set(instances) | {"enabled"}, f"services.{name}")
+            for iname, inst in instances.items():
+                _check((svc or {}).get(iname), declared_fields(inst), f"services.{name}.{iname}")
+    if problems:
+        sys.exit(
+            "Config error: keys not declared by the component's manifest "
+            "(components/<name>/component.yml, config.required/optional/defaults):\n  - "
+            + "\n  - ".join(problems)
+        )
 
 
 def validate_schema(cfg: dict):
@@ -150,64 +187,5 @@ def validate_schema(cfg: dict):
                 )
                 sys.exit(1)
 
-
-_NEXUS_REQUIRED_APT_REPOS = {
-    "apt-proxy-trixie",
-    "apt-proxy-trixie-security",
-    "apt-proxy-trixie-updates",
-    "apt-proxy-smallstep",
-    "apt-proxy-powerdns-auth-50",
-    "apt-proxy-powerdns-rec-54",
-    "apt-proxy-dnsdist-21",
-}
-
-
-def validate_nexus_raw_hosted_repos(repos: list, field: str) -> None:
-    """Validate raw hosted repo entries — each must be a dict with a name field."""
-    _UNSAFE = {'"', "\n", "\r", "}", ","}
-    for i, repo in enumerate(repos):
-        if not isinstance(repo, dict):
-            sys.exit(
-                f"Config error: '{field}[{i}]' must be a mapping (got "
-                f"{type(repo).__name__!r}). Each entry needs a name key."
-            )
-        name = repo.get("name", "")
-        if not name:
-            sys.exit(f"Config error: '{field}[{i}]' is missing required 'name' key.")
-        if any(c in name for c in _UNSAFE):
-            sys.exit(
-                f"Config error: '{field}[{i}].name' contains a character not allowed "
-                f"in generated YAML flow-mapping (\", }}, ,, or newline). Remove it and re-run."
-            )
-
-
-def validate_nexus_apt_proxy_repos(repos: list, field: str) -> None:
-    """Assert all IaC-required APT proxy repo names are present and field values are safe."""
-    _UNSAFE = {'"', "\n", "\r", "}", ","}
-    for i, repo in enumerate(repos):
-        if not isinstance(repo, dict):
-            sys.exit(
-                f"Config error: '{field}[{i}]' must be a mapping (got "
-                f"{type(repo).__name__!r}). Each entry needs name, remote_url, "
-                "and distribution keys."
-            )
-        for key in ("name", "remote_url", "distribution"):
-            val = repo.get(key, "")
-            if any(c in val for c in _UNSAFE):
-                sys.exit(
-                    f"Config error: '{field}[{i}].{key}' contains a character not allowed "
-                    f"in generated YAML flow-mapping (\", }}, ,, or newline). Remove it and re-run."
-                )
-        if "flat" in repo and not isinstance(repo["flat"], bool):
-            sys.exit(
-                f"Config error: '{field}[{i}].flat' must be a boolean (true or false), "
-                f"got {type(repo['flat']).__name__!r}."
-            )
-    present = {r["name"] for r in repos if isinstance(r, dict) and "name" in r}
-    missing = _NEXUS_REQUIRED_APT_REPOS - present
-    if missing:
-        sys.exit(
-            f"Config error: '{field}' is missing IaC-required repos: "
-            f"{', '.join(sorted(missing))}. "
-            "These repos are referenced by Ansible roles and must be present."
-        )
+    # Last: the checks above give more specific messages for known stale keys.
+    _reject_unknown_keys(svcs, components)

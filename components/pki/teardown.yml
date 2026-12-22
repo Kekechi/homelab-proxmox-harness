@@ -59,5 +59,7 @@
   tasks:
     - name: Remove controller staging directory
       ansible.builtin.file:
-        path: "{{ step_ca_controller_staging_dir }}"
+        # Read through a PKI host: implicit localhost has no inventory_dir, which
+        # controller_pki_dir is anchored on.
+        path: "{{ hostvars[groups['pki_root_ca'][0]].controller_pki_dir }}"
         state: absent

@@ -5,6 +5,7 @@
 set -uo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/../../../scripts/verify/lib.sh" "dnsdist"
 GROUP="dns_dist"
+SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 hdr
 
 if ! reachable "$GROUP"; then fail "host $GROUP unreachable over ssh"; verify_summary; fi
@@ -29,5 +30,19 @@ acode="$(rssh "$GROUP" \
    curl -s -o /dev/null -w "%{http_code}" -H "X-API-Key: $K" \
      http://127.0.0.1:8083/api/v1/servers/localhost' 2>/dev/null)"
 assert "dnsdist webserver API returns 200" "200" "$acode"
+
+# 4. Behavioral — the ACL the daemon ENFORCES is exactly loopback + its own
+#    network + the configured client networks. The role computes the union, so
+#    neither the inventory nor the goldens show it; only the live value proves it.
+live_acl="$(rssh "$GROUP" \
+  'K=$(awk "/^  api_key:/{print \$2}" /etc/dnsdist/dnsdist.yml | tr -d "\""); \
+   curl -s -H "X-API-Key: $K" http://127.0.0.1:8083/api/v1/servers/localhost' 2>/dev/null \
+  | python3 "${SELF_DIR}/acl.py" live 2>/dev/null)"
+want_acl="$(python3 "${SELF_DIR}/acl.py" expected "$INVENTORY_FILE" "$GROUP" 2>/dev/null)"
+if [[ -z "$want_acl" ]]; then
+    fail "dnsdist ACL: cannot derive the expected ACL from the inventory (run make configure)"
+else
+    assert "dnsdist live ACL matches config" "$want_acl" "$live_acl"
+fi
 
 verify_summary

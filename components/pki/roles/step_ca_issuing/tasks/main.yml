@@ -7,11 +7,11 @@
 #   - STEP_CA_ROOT_PASSWORD, STEP_CA_ISSUING_PASSWORD, STEP_CA_PROVISIONER_PASSWORD
 #     env vars are set in .envrc on the Ansible controller
 #
-# Variables (define in group_vars/pki_issuing_ca/vars.yml):
+# Variables (generated into the inventory from config/<env>.yml):
 #   step_ca_issuing_ca_name        — CN for the issuing CA, e.g. "Homelab Issuing CA"
 #   step_ca_issuing_ca_dns         — DNS name for the CA, e.g. "ca.sandbox.example.com"
-#   step_ca_issuing_ca_address     — listen address, e.g. ":443"
-#   step_ca_controller_staging_dir — controller-local staging directory for PKI material
+#   step_ca_issuing_ca_address     — listen address (role default ":443")
+#   controller_pki_dir             — controller-local PKI staging directory (all.vars)
 
 - name: Assert required variables are defined
   ansible.builtin.assert:
@@ -19,11 +19,11 @@
       - step_ca_issuing_ca_name is defined and step_ca_issuing_ca_name | length > 0
       - step_ca_issuing_ca_dns is defined and step_ca_issuing_ca_dns | length > 0
       - step_ca_issuing_ca_address is defined and step_ca_issuing_ca_address | length > 0
-      - step_ca_controller_staging_dir is defined and step_ca_controller_staging_dir | length > 0
+      - controller_pki_dir is defined and controller_pki_dir | length > 0
       - domain_name is defined and domain_name | length > 0
     fail_msg: >
       step_ca_issuing_ca_name, step_ca_issuing_ca_dns, step_ca_issuing_ca_address,
-      step_ca_controller_staging_dir, and domain_name must all be defined
+      controller_pki_dir, and domain_name must all be defined
 
 - name: Assert all required env vars are set
   ansible.builtin.assert:
@@ -37,7 +37,7 @@
 
 - name: Copy root CA certificate from staging to issuing CA
   ansible.builtin.copy:
-    src: "{{ step_ca_controller_staging_dir }}/root_ca.crt"
+    src: "{{ controller_pki_dir }}/root_ca.crt"
     dest: "{{ step_ca_home }}/certs/root_ca.crt"
     owner: "{{ step_ca_user }}"
     group: "{{ step_ca_group }}"
@@ -77,7 +77,7 @@
 
     - name: Copy root CA key from staging to temp file
       ansible.builtin.copy:
-        src: "{{ step_ca_controller_staging_dir }}/root_ca.key"
+        src: "{{ controller_pki_dir }}/root_ca.key"
         dest: "{{ step_ca_issuing_root_key_tmpfile.path }}"
         mode: "0600"
       no_log: true
@@ -171,7 +171,7 @@
 
     - name: Delete root CA key from controller staging directory
       ansible.builtin.file:
-        path: "{{ step_ca_controller_staging_dir }}/root_ca.key"
+        path: "{{ controller_pki_dir }}/root_ca.key"
         state: absent
       delegate_to: localhost
       become: false

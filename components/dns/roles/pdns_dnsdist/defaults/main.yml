@@ -1,5 +1,10 @@
 ---
 pdns_dnsdist_listen_port: 53
+
+# Who may query: dnsdist's own network plus the extra client networks. Both
+# inputs come from config/<env>.yml; loopback is added by the template.
+pdns_dnsdist_acl_cidrs: "{{ ([pdns_dnsdist_network_cidr] + pdns_dnsdist_client_cidrs) | unique }}"
+
 pdns_dnsdist_webserver_address: "127.0.0.1"
 pdns_dnsdist_webserver_port: 8083
 pdns_dnsdist_webserver_allow_from: "127.0.0.1"

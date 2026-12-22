@@ -14,11 +14,14 @@ instances:
       agent_enabled: false
     config:
       required: [node, ip, vm_id]
-      optional: [ansible_user, hostname, network, ca_name,
+      optional: [ansible_user, hostname, resources, network, ca_name,
                  dns_name, dns_ttl, dns_aliases, dns, cloud_init_template_id]
       defaults:
         cloud_init_template_id: 9000
         hostname: root-ca
+        ca_name: "Homelab Root CA"
+    vars:
+      step_ca_root_ca_name: "{ca_name}"
   issuing_ca:
     kind: lxc
     tf_key: issuing_ca # pre-refactor state address (module.lxc["issuing_ca"])
@@ -26,13 +29,17 @@ instances:
     resources: {cores: 1, memory_mb: 512, disk_gb: 8}
     config:
       required: [node, ip, ct_id]
-      optional: [ansible_user, hostname, network, ca_name,
+      optional: [ansible_user, hostname, resources, network, ca_name,
                  dns_name, dns_ttl, dns_aliases, dns]
       defaults:
         hostname: issuing-ca
+        ca_name: "Homelab Issuing CA"
+    vars:
+      step_ca_issuing_ca_name: "{ca_name}"
+      step_ca_issuing_ca_dns: "ca.{domain}" # the CA cert carries only DNS SANs
     provides:
       - capability: ca.url
-        value: "https://ca.{domain}" # domain-based — the CA cert carries only DNS SANs
+        value: "https://{vars.step_ca_issuing_ca_dns}"
 
 ansible:
   playbook: playbook.yml

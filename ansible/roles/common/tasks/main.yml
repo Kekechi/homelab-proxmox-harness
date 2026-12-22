@@ -145,6 +145,27 @@
               machine {{ nexus_apt_proxy }} login nexus-reader password {{ lookup('env', 'NEXUS_READER_PASSWORD') }}
           when: lookup('env', 'NEXUS_READER_PASSWORD') | length > 0
 
+        # Component roles write their own Nexus-proxied sources, but only after this
+        # role has run `apt update`. When the Nexus address changes (e.g. its TLS is
+        # switched on), those files still name the old address, which the credentials
+        # above no longer cover: apt gets a 401 and the play aborts before the
+        # component role can correct its file. Move them along with the credentials.
+        - name: Find apt sources that may point at a previous Nexus address
+          ansible.builtin.find:
+            paths: /etc/apt/sources.list.d
+            patterns: "*.sources"
+            contains: '^URIs: https?://[^/\s]+/repository/apt-proxy-'
+          register: common_nexus_sources
+
+        - name: Point existing Nexus-proxied sources at the current Nexus address
+          ansible.builtin.replace:
+            path: "{{ item.path }}"
+            regexp: '^URIs: https?://[^/\s]+/repository/apt-proxy-'
+            replace: "URIs: {{ nexus_apt_proxy }}/repository/apt-proxy-"
+          loop: "{{ common_nexus_sources.files }}"
+          loop_control:
+            label: "{{ item.path }}"
+
         - name: Remove default + upstream-fallback sources while using Nexus
           ansible.builtin.file:
             path: "{{ item }}"

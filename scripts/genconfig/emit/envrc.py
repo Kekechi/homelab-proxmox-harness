@@ -13,7 +13,7 @@ AWS_CA_BUNDLE block are derived from services.minio here.
 import sys
 import textwrap
 
-from ..config import CHANGE_ME
+from ..config import CHANGE_ME, CONTROLLER_PKI_DIR
 from ..discovery import component_order, discover_components
 from ..helpers import _strip_prefix
 
@@ -83,23 +83,23 @@ def gen_envrc(cfg: dict, env: str, components: dict | None = None) -> str:
         # The S3 client (Terraform's AWS SDK) must trust the internal CA that
         # signed the MinIO server cert, or state access fails. AWS_CA_BUNDLE
         # points the SDK at the exported root CA (controller-local staging).
-        parts.append(textwrap.dedent("""\
+        parts.append(textwrap.dedent(f"""\
 
             # Internal CA trust for the HTTPS MinIO state backend (minio.tls: true).
-            # Requires .pki/root_ca.crt to exist (PKI deployed).
-            export AWS_CA_BUNDLE="${_envrc_dir}/.pki/root_ca.crt"
+            # Requires {CONTROLLER_PKI_DIR}/root_ca.crt to exist (PKI deployed).
+            export AWS_CA_BUNDLE="${{_envrc_dir}}/{CONTROLLER_PKI_DIR}/root_ca.crt"
         """))
 
-    parts.append(textwrap.dedent("""\
+    parts.append(textwrap.dedent(f"""\
 
-        # Internal CA trust — uncomment after PKI setup (.pki/root_ca.crt exists)
+        # Internal CA trust — uncomment after PKI setup ({CONTROLLER_PKI_DIR}/root_ca.crt exists)
         # Go (Terraform) and curl pick this up; no container rebuild needed.
-        # export SSL_CERT_FILE="${_envrc_dir}/.pki/root_ca.crt"
+        # export SSL_CERT_FILE="${{_envrc_dir}}/{CONTROLLER_PKI_DIR}/root_ca.crt"
 
         # Operator-local additions — never templated or merged by `make configure`.
         # Machine-specific env and extra secrets belong in .envrc.local (gitignored).
-        if [ -f "${_envrc_dir}/.envrc.local" ]; then
-            . "${_envrc_dir}/.envrc.local"
+        if [ -f "${{_envrc_dir}}/.envrc.local" ]; then
+            . "${{_envrc_dir}}/.envrc.local"
         fi
         unset _envrc_dir
     """))

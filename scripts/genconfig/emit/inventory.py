@@ -5,11 +5,11 @@ manifests (instances.<i>.group) plus the ad-hoc `hosts:` section. Only ENABLED
 components appear in the inventory — a disabled component contributes no group,
 no /etc/hosts entry, and no DNS record.
 
-Cross-component values arrive via CAPABILITY RESOLUTION (see
-genconfig/capabilities.py): each instance's manifest consumes: block names the
-vars injected into its group; CORE_CONSUMES feeds all.vars for the shared
-common role. _self_vars below holds only vars derived from a component's OWN
-config (TLS flags, its FQDN, its ACL) — never a reach into another component.
+Group vars have exactly two sources, both declared in the manifest and neither
+known to this module by name:
+  vars:      the component's OWN config, rendered by genconfig/render.py
+  consumes:  other components' values, resolved by genconfig/capabilities.py
+CORE_CONSUMES feeds all.vars for the shared common role.
 """
 
 import sys
@@ -21,102 +21,27 @@ from ..discovery import (
     instance_config,
     instance_group,
 )
+from ..config import CONTROLLER_PKI_DIR
 from ..capabilities import CORE_CONSUMES, build_providers, resolve_consumes
-from ..helpers import _derive_dns_records, _strip_prefix, resolve_network, validate_domain_name
-from ..validation import validate_nexus_apt_proxy_repos, validate_nexus_raw_hosted_repos
+from ..helpers import _derive_dns_records, _strip_prefix, validate_domain_name
+from ..render import InstanceContext, render_vars, var_sources, yaml_var
 
 
-def _self_vars(group: str, blk: dict, cfg: dict, enabled_svcs: dict,
-               networks: dict, default_network) -> list[str]:
-    """Per-group vars derived from the component's OWN config only. Anything
-    that reaches into another component goes through capability resolution."""
+def _group_var_lines(self_vars: dict, self_sources: dict,
+                     cap_vars: dict, cap_sources: dict, where: str) -> list[str]:
+    """One group's vars in two sorted sections, each var naming its source."""
+    clash = sorted(set(self_vars) & set(cap_vars))
+    if clash:
+        sys.exit(f"Component error: {where} sets {', '.join(clash)} in both vars: and consumes:.")
     lines: list[str] = []
-
-    if group == "minio":
-        minio_tls = blk.get("tls", False)
-        minio_fqdn = blk.get("fqdn", "")
-        lines.append(f"        minio_tls_enabled: {str(bool(minio_tls)).lower()}")
-        if minio_fqdn:
-            lines.append(f"        minio_domain: {minio_fqdn}")
-        # Cert SAN coupling: the FQDN is the primary SAN; the bare IP is a
-        # secondary SAN so IP-addressed access still validates.
-        lines.append(f"        minio_endpoint_ip: {_strip_prefix(blk['ip'])}")
-
-    elif group == "nexus":
-        nexus_fqdn = blk.get("fqdn", "")
-        nexus_tls = blk.get("tls", False)
-        apt_proxy_repos = blk.get("apt_proxy_repos", [])
-        validate_nexus_apt_proxy_repos(apt_proxy_repos, "services.nexus.apt_proxy_repos")
-        lines.append(f"        nexus_tls_enabled: {str(bool(nexus_tls)).lower()}")
-        if nexus_fqdn:
-            lines.append(f"        nexus_domain: {nexus_fqdn}")
-        if apt_proxy_repos:
-            lines.append(f"        nexus_apt_proxy_repos:")
-            for repo in apt_proxy_repos:
-                entry = f'{{name: "{repo["name"]}", remote_url: "{repo["remote_url"]}", distribution: "{repo["distribution"]}"'
-                if repo.get("flat") is True:
-                    entry += ", flat: true"
-                entry += "}"
-                lines.append(f"          - {entry}")
-        else:
-            lines.append(f"        nexus_apt_proxy_repos: []")
-        raw_hosted_repos = blk.get("raw_hosted_repos", [])
-        if raw_hosted_repos:
-            validate_nexus_raw_hosted_repos(raw_hosted_repos, "services.nexus.raw_hosted_repos")
-            lines.append(f"        nexus_raw_hosted_repos:")
-            for repo in raw_hosted_repos:
-                lines.append(f'          - {{name: "{repo["name"]}"}}')
-        else:
-            lines.append(f"        nexus_raw_hosted_repos: []")
-
-    elif group == "splunk":
-        splunk_tls = blk.get("tls", False)
-        splunk_fqdn = blk.get("fqdn", "")
-        lines.append(f"        splunk_tls_enabled: {str(bool(splunk_tls)).lower()}")
-        if splunk_fqdn:
-            lines.append(f"        splunk_domain: {splunk_fqdn}")
-
-    elif group == "dns_dist":
-        auth_blk = (enabled_svcs.get("dns", {}) or {}).get("auth", {})
-        recursor_ip = _strip_prefix(auth_blk.get("ip", ""))  # sibling instance — same component
-        dist_net = resolve_network(blk, networks, default_network, "dns.dist")
-        network_cidr = dist_net["cidr"]
-        client_cidrs = blk.get("client_cidrs", [])
-        seen_cidrs: list[str] = []
-        for cidr in [network_cidr] + list(client_cidrs):
-            if cidr not in seen_cidrs:
-                seen_cidrs.append(cidr)
-        lines.append(f"        pdns_recursor_address: {recursor_ip}")
-        lines.append(f"        pdns_dnsdist_acl_cidrs:")
-        for cidr in seen_cidrs:
-            lines.append(f'          - "{cidr}"')
-
-    return lines
-
-
-def _capability_var_lines(cap_vars: dict) -> list[str]:
-    """Render capability-resolved vars (sorted by name) as group-var lines."""
-    lines: list[str] = []
+    if self_vars:
+        lines.append("        # own config")
+    for var in sorted(self_vars):
+        lines += yaml_var(var, self_vars[var], 8, plain=True, source=self_sources[var])
+    if cap_vars:
+        lines.append("        # consumed capabilities")
     for var in sorted(cap_vars):
-        val = cap_vars[var]
-        if isinstance(val, bool):
-            lines.append(f"        {var}: {str(val).lower()}")
-        elif isinstance(val, list):
-            if not val:
-                lines.append(f"        {var}: []")
-                continue
-            lines.append(f"        {var}:")
-            for item in val:
-                if isinstance(item, dict):
-                    inner = ", ".join(
-                        f'{k}: "{v}"' if isinstance(v, str) else f"{k}: {v}"
-                        for k, v in item.items()
-                    )
-                    lines.append(f"          - {{{inner}}}")
-                else:
-                    lines.append(f'          - "{item}"')
-        else:
-            lines.append(f'        {var}: "{val}"')
+        lines += yaml_var(var, cap_vars[var], 8, source=cap_sources[var])
     return lines
 
 
@@ -127,9 +52,6 @@ def gen_inventory(cfg: dict, env: str, components: dict | None = None) -> str:
     default_user = ssh.get("default_user", "ubuntu")
     domain_name = cfg.get("domain_name", "")
     validate_domain_name(domain_name, "domain_name")
-    infra = cfg.get("infrastructure", {})
-    networks = infra.get("networks", {})
-    default_network = infra.get("default_network")
 
     components = components or discover_components()
     enabled = enabled_components(components, cfg)
@@ -137,9 +59,8 @@ def gen_inventory(cfg: dict, env: str, components: dict | None = None) -> str:
 
     # Capability resolution: cross-component values for group vars + all.vars.
     providers = build_providers(cfg, components)
-    cap_group_vars, core_vars = resolve_consumes(cfg, components, providers, CORE_CONSUMES)
-    # apt.source consumed by the common role on every host; "" when no provider.
-    nexus_apt_proxy = core_vars.get("nexus_apt_proxy", "")
+    cap_group_vars, core_vars, sources = resolve_consumes(cfg, components, providers, CORE_CONSUMES)
+    core_sources = sources.get(None, {})
 
     lines = [
         f"# Generated by scripts/generate-configs.py from config/{env}.yml",
@@ -147,28 +68,34 @@ def gen_inventory(cfg: dict, env: str, components: dict | None = None) -> str:
         f"",
         f"all:",
         f"  vars:",
-        f"    ansible_user: {default_user}",
+        f"    # core facts",
+        f"    ansible_user: {default_user}  # ssh.default_user",
     ]
     if domain_name:
-        lines.append(f"    domain_name: {domain_name}")
-    lines.append(f"    nexus_apt_proxy: \"{nexus_apt_proxy}\"")
+        lines.append(f"    domain_name: {domain_name}  # domain_name")
+    # Core fact: where the root CA cert is staged on the controller. Anchored on
+    # inventory_dir (ansible/inventory), which — unlike playbook_dir — does not
+    # depend on where the running playbook lives.
+    lines.append(f'    controller_pki_dir: "{{{{ inventory_dir | dirname | dirname }}}}/{CONTROLLER_PKI_DIR}"  # genconfig/config.py')
     # nexus_fallback — phase-keyed run parameter, NOT per-env config. Shared
     # default 'fail' is fail-safe: when Nexus is unreachable a deploy aborts with
     # a clear message rather than silently chasing upstream. Bootstrap tooling
     # overrides with `-e nexus_fallback=upstream` (Nexus does not exist yet at
     # the PKI phase). See docs/design/apt-fallback-policy.md.
-    lines.append(f"    nexus_fallback: \"fail\"")
-    if core_vars.get("common_log_server_address"):
-        lines.append(f'    common_log_server_address: "{core_vars["common_log_server_address"]}"')
+    lines.append(f"    nexus_fallback: \"fail\"  # run parameter — override with -e")
     # Internal service FQDN → IP map for /etc/hosts (the common role writes these).
     # Decouples cold-start TLS from the internal DNS server. Only ENABLED
     # components resolve; honours dns_name/dns_aliases overrides and dns: false.
     if domain_name:
         internal_hosts = _derive_dns_records(enabled_svcs)
         if internal_hosts:
-            lines.append(f"    common_internal_hosts:")
+            lines.append(f"    common_internal_hosts:  # every enabled instance's ip + dns_* fields")
             for rec in internal_hosts:
                 lines.append(f'      - {{ip: "{rec["ip"]}", fqdn: "{rec["name"]}.{domain_name}"}}')
+    if core_vars:
+        lines.append(f"    # consumed capabilities")
+    for var in sorted(core_vars):
+        lines += yaml_var(var, core_vars[var], 4, source=core_sources[var])
     lines.append(f"  children:")
 
     has_content = bool(enabled) or any(v for v in hosts_cfg.values())
@@ -190,10 +117,10 @@ def gen_inventory(cfg: dict, env: str, components: dict | None = None) -> str:
                 hostname = blk.get("hostname") or (name if single else iname)
                 host_ip = _strip_prefix(blk["ip"])
                 lines.append(f"    {group}:")
-                # NOTE: each group emits at most one `vars:` block — self vars
-                # first, then capability-resolved vars (sorted).
-                var_lines = _self_vars(group, blk, cfg, enabled_svcs, networks, default_network)
-                var_lines += _capability_var_lines(cap_group_vars.get(group, {}))
+                ctx = InstanceContext(cfg, comp, iname)
+                var_lines = _group_var_lines(
+                    render_vars(ctx), var_sources(ctx),
+                    cap_group_vars.get(group, {}), sources.get(group, {}), ctx.where)
                 if var_lines:
                     lines.append(f"      vars:")
                     lines += var_lines

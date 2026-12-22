@@ -27,13 +27,15 @@ smart-merge).
    optional HCL value.
 
 4. **Validate-then-emit, fail loud.** Validation that an emitter needs inline
-   (CIDR shape, Nexus repo completeness, required-field presence) prints a clear
+   (e.g. CIDR shape) prints a clear
    `ERROR:`/`Config error:` to stderr and `sys.exit(1)` — never emit partial or
    silently-wrong output.
 
-## Where cross-service logic goes
+## No per-component logic here
 
-`inventory.py` is the one emitter that reads across services (log_server ←
-minio/splunk; dns.dist ← its CIDR + log_server; A-records ← all services). That
-coupling is the reason the package is split per-artifact, not per-service. Keep
-new cross-service derivations there; don't scatter them.
+Emitters never branch on a component's name. A component's own values come from
+its manifest `vars:` (`../render.py`), other components' values from `consumes:`
+(`../capabilities.py`). If a template can't express what a role needs, pass the
+facts and compute in the role. Known exception: `envrc.py`'s state-backend branch.
+
+Write values with `render.yaml_var`, never by formatting YAML by hand.

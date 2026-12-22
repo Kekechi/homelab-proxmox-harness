@@ -5,8 +5,8 @@ test-golden.py — Golden-output regression test for generate-configs.py
 Renders every pure emitter against ONE complete, synthetic fixture config dict
 (no secrets, no committed config/*.yml) and byte-compares the result to a
 committed golden file under scripts/golden/. This is the regression net for the
-generator: any change to emitted tfvars / inventory / env.mk /
-PKI group_vars output is caught immediately, which makes refactors (e.g. the
+generator: any change to emitted tfvars / inventory / env.mk
+output is caught immediately, which makes refactors (e.g. the
 genconfig modularization) safe to verify by "golden output is unchanged".
 
 It deliberately tests the emitters' RETURN VALUES, not the file-writing path, so
@@ -66,7 +66,7 @@ FIXTURE = {
             "enabled": True,
             "root_ca": {"node": "n1", "ip": "10.20.30.11/24", "vm_id": 311, "ansible_user": "debian",
                         "hostname": "root-ca", "cloud_init_template_id": 9000,
-                        "cloud_init_template_node": "n1", "dns": False, "network": "lab"},
+                        "dns": False, "network": "lab"},
             "issuing_ca": {"node": "n1", "ip": "10.20.30.12/24", "ct_id": 312, "ansible_user": "root",
                            "hostname": "issuing-ca", "dns_name": "ca", "network": "lab"},
         },
@@ -101,23 +101,25 @@ ENV = "sandbox"
 
 
 def _emitters():
-    """name -> rendered string. PKI group_vars returns a tuple → split into two."""
-    out = {
+    """name -> rendered string."""
+    return {
         "tfvars": gen.gen_tfvars(FIXTURE, ENV),
         "inventory": gen.gen_inventory(FIXTURE, ENV),
         "env_mk": gen.gen_env_mk(FIXTURE, ENV),
         "ansible_cfg": gen.gen_ansible_cfg(FIXTURE, ENV),
         "envrc": gen.gen_envrc(FIXTURE, ENV),
     }
-    root_ca_vars, issuing_ca_vars = gen.gen_pki_group_vars(FIXTURE, ENV)
-    out["pki_root_ca_vars"] = root_ca_vars
-    out["pki_issuing_ca_vars"] = issuing_ca_vars
-    return out
+
+
+def _fixture_is_valid():
+    """The fixture must be a config the generator would accept."""
+    gen.validate_schema(FIXTURE)
 
 
 def main():
     update = "--update" in sys.argv
     os.makedirs(GOLDEN_DIR, exist_ok=True)
+    _fixture_is_valid()
     rendered = _emitters()
     failures = []
     for name, content in sorted(rendered.items()):

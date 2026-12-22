@@ -36,20 +36,16 @@ from .helpers import (
     resolve_network,
     validate_cidr,
     validate_domain_name,
+    remove_retired_group_vars,
     write_file,
 )
-from .validation import (
-    _NEXUS_REQUIRED_APT_REPOS,
-    validate_nexus_apt_proxy_repos,
-    validate_nexus_raw_hosted_repos,
-    validate_schema,
-)
+from .render import InstanceContext, render_vars, yaml_var
+from .validation import validate_schema
 from .emit.ansible_cfg import gen_ansible_cfg
 from .emit.config_example import gen_config_example
 from .emit.env_mk import gen_env_mk
 from .emit.envrc import gen_envrc
 from .emit.inventory import gen_inventory
-from .emit.pki_group_vars import gen_pki_group_vars
 from .emit.tfvars import gen_tfvars
 
 __all__ = [
@@ -57,6 +53,9 @@ __all__ = [
     "build_providers",
     "report_reconvergence",
     "resolve_consumes",
+    "InstanceContext",
+    "render_vars",
+    "yaml_var",
     "component_order",
     "discover_components",
     "enabled_components",
@@ -74,17 +73,14 @@ __all__ = [
     "resolve_network",
     "validate_cidr",
     "validate_domain_name",
+    "remove_retired_group_vars",
     "write_file",
-    "_NEXUS_REQUIRED_APT_REPOS",
-    "validate_nexus_apt_proxy_repos",
-    "validate_nexus_raw_hosted_repos",
     "validate_schema",
     "gen_ansible_cfg",
     "gen_config_example",
     "gen_env_mk",
     "gen_envrc",
     "gen_inventory",
-    "gen_pki_group_vars",
     "gen_tfvars",
     "main",
 ]
@@ -149,16 +145,7 @@ def main():
     env_mk_path = os.path.join(REPO_ROOT, ".env.mk")
     write_file(env_mk_path, gen_env_mk(cfg, env), ".env.mk")
 
-    # 6. ansible/inventory/group_vars/pki_*/vars.yml
-    root_vars, issuing_vars = gen_pki_group_vars(cfg, env)
-    write_file(
-        os.path.join(REPO_ROOT, "ansible", "inventory", "group_vars", "pki_root_ca", "vars.yml"),
-        root_vars, "pki_root_ca vars",
-    )
-    write_file(
-        os.path.join(REPO_ROOT, "ansible", "inventory", "group_vars", "pki_issuing_ca", "vars.yml"),
-        issuing_vars, "pki_issuing_ca vars",
-    )
+    remove_retired_group_vars(os.path.join(REPO_ROOT, "ansible", "inventory", "group_vars"))
 
     print()
     print(f"Done. Next steps:")

@@ -43,8 +43,7 @@ make configure
 The generator writes `terraform/sandbox.tfvars`, `ansible/inventory/hosts.yml`,
 `ansible/ansible.cfg` (agent-host connection facts from the config `agent:` section),
 `.envrc` (with `CHANGE_ME` placeholders; it sources the gitignored `.envrc.local`
-for operator-local additions), `.env.mk`, and
-`ansible/inventory/group_vars/pki_*/vars.yml`.
+for operator-local additions), and `.env.mk`.
 
 Fill in secrets in `.envrc` — these are marked `CHANGE_ME` by the generator:
 

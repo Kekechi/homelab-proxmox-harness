@@ -23,8 +23,8 @@ DO-NOT-EDIT headers and are overwritten on the next `make configure`.
 
 Component manifests do. Each `components/<name>/component.yml` (and
 `components.local/<name>/`) declares its instances and their config keys —
-`required` / `optional` / `defaults` — plus capability contracts
-(`consumes` / `provides`). The generator (`scripts/generate-configs.py` →
+`required` / `optional` / `defaults` (any other key is an error) — how that config maps
+to role vars (`vars:`), and capability contracts (`consumes` / `provides`). The generator (`scripts/generate-configs.py` →
 `scripts/genconfig/`) discovers components, validates `config/<env>.yml` against the
 manifests, resolves capabilities, and emits every downstream artifact. Central files
 never encode per-service knowledge; to see what keys a service accepts, read its
@@ -61,11 +61,10 @@ hosts:
 | Generated file | Emitter (`scripts/genconfig/emit/`) | Notes |
 |---|---|---|
 | `terraform/<env>.tfvars` | `tfvars.py` | typed `services` map for the two `for_each` blocks + shared vars |
-| `ansible/inventory/hosts.yml` | `inventory.py` | enabled components (auto-derived groups) + `hosts:` + capability-derived group vars |
+| `ansible/inventory/hosts.yml` | `inventory.py` | enabled components (auto-derived groups) + `hosts:` + every generated role var, inline with its source |
 | `ansible/ansible.cfg` | `ansible_cfg.py` | from the `agent:` section (key path, extra ssh args) |
 | `.envrc` (non-secret portion) | `envrc.py` | smart-merge preserves secret lines; sources `.envrc.local` (never templated) |
-| `.env.mk` | `env_mk.py` | `ENV`, state bucket for the Makefile |
-| `ansible/inventory/group_vars/pki_*` | `pki_group_vars.py` | PKI sub-host vars |
+| `.env.mk` | `env_mk.py` | `ENV`, state bucket for the Makefile; controller PKI dir for the loop |
 | `config/*.yml.example` | `config_example.py` | assembled from `config/example-core/<env>.yml.in` + `components/*/config.example.yml.in` (via `make examples`) |
 
 After editing `config/<env>.yml` or a manifest: `make configure` (add `ENV=production`
@@ -112,6 +111,6 @@ generator and secret tooling agree on it; never invent a different sentinel.
 Create `components/<name>/` (manifest + config fragment + playbook + verify.sh), add its
 `services.<key>:` block to `config/<env>.yml`, run `make configure` — no central-file
 edits. Full checklist: `components/CLAUDE.md`. For a new field on an existing service:
-add it to the manifest and fragment, read it in the relevant emitter if it must be
-emitted, then update the golden baselines (`scripts/test-golden.py --update`, review the
+add it to the manifest (config key + `vars:` mapping) and fragment — no emitter change —
+then, if the fixture covers it, update the golden baselines (`scripts/test-golden.py --update`, review the
 diff).

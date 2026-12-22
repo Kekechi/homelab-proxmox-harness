@@ -2,6 +2,8 @@
 
 import textwrap
 
+from ..config import CONTROLLER_PKI_DIR
+
 
 def gen_env_mk(cfg: dict, env: str) -> str:
     t = cfg.get("terraform", {})
@@ -13,4 +15,6 @@ def gen_env_mk(cfg: dict, env: str) -> str:
         TF_BUCKET   := {bucket}
         TF_VARFILE  := {env}.tfvars
         TF_PLANFILE := {env}.tfplan
+        # Controller PKI staging, relative to the repo root (scripts/loop/run.sh reads it)
+        CONTROLLER_PKI_DIR := {CONTROLLER_PKI_DIR}
     """)
