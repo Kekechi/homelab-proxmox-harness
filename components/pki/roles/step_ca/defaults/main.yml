@@ -11,7 +11,6 @@ step_ca_root_cert_duration: "87600h"        # 10 years
 step_ca_intermediate_cert_duration: "43800h" # 5 years
 step_ca_default_cert_duration: "24h"
 
-step_ca_acme_provisioner_name: "acme"
 step_ca_admin_subject: "step"
 
 # step ca init --context name — determines the authorities/<name>/ subdirectory path.

@@ -10,9 +10,9 @@ The agent (Claude Code) runs on a **dedicated controller host** provisioned by t
 operator. The host's network position *is* the network boundary:
 
 - It can reach the **sandbox segment**: the Proxmox API, sandbox instances (SSH), and
-  the sandbox MinIO state backend.
+  the sandbox object store (state backend).
 - **Production segments are not routable from this host** by the operator's network
-  design. The production MinIO instance and any production hosts are unreachable, and
+  design. The production object store and any production hosts are unreachable, and
   their credentials are never present on this host (see `docs/proxmox-iam.md`).
 - Outbound internet egress is the host's own; there is no forward-proxy allowlist in
   front of the agent. Version pinning of providers and collections
@@ -38,7 +38,7 @@ operator-managed segmentation.
 | What changed | Where to change it | Command |
 |---|---|---|
 | Sandbox network (bridge/CIDR/gateway) | `config/<env>.yml` → `infrastructure.networks` | `make configure` |
-| MinIO endpoint | `config/<env>.yml` → the minio service block | `make configure`, then `direnv allow` |
+| Object store endpoint | `config/<env>.yml` → the object_store service block | `make configure`, then `direnv allow` |
 | Proxmox API endpoint | `config/<env>.yml` → `infrastructure.proxmox` | `make configure`, then `direnv allow` |
 | Agent SSH key / args | `config/<env>.yml` → `agent:` | `make configure` |
 | Secrets (tokens, keys) | `.envrc` (manual) / `.envrc.local` | `direnv allow` |

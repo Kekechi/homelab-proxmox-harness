@@ -8,8 +8,8 @@
 #
 # NOT generated here:
 #   - PROXMOX_VE_API_TOKEN   operator-provided real token (error if missing)
-#   - MINIO_ACCESS_KEY/SECRET_KEY  scoped IAM key, written by bootstrap-minio.sh
-#                                  after the MinIO box is rebuilt
+#   - S3_ACCESS_KEY/SECRET_KEY  scoped key, written by the store's bootstrap.sh
+#                               after the store is rebuilt
 #
 # Usage: bash scripts/loop/gen-secrets.sh [ENV]
 # =============================================================================
@@ -66,9 +66,9 @@ if needs PROXMOX_VE_API_TOKEN; then
     die "PROXMOX_VE_API_TOKEN is not set in .envrc — operator must provide the real token; it cannot be generated."
 fi
 
-# --- MinIO admin (sets the rebuilt MinIO's root creds; ansible-minio reads them)
-set_if_missing MINIO_ROOT_USER    'echo "minioadmin-$(openssl rand -hex 4)"'
-set_if_missing MINIO_ROOT_PASSWORD PW
+# --- object store admin (the store's playbook and bootstrap read them)
+set_if_missing S3_ROOT_USER     'echo "s3admin-$(openssl rand -hex 4)"'
+set_if_missing S3_ROOT_PASSWORD PW
 
 # --- step-ca passphrases -----------------------------------------------------
 set_if_missing STEP_CA_ROOT_PASSWORD        PW
@@ -85,9 +85,9 @@ set_if_missing PDNS_DNSDIST_API_KEY  KEY
 set_if_missing NEXUS_ADMIN_PASSWORD  PW
 set_if_missing NEXUS_READER_PASSWORD PW
 
-# --- otelcol scoped MinIO key (awss3 log sink; IAM user provisioned by the role)
-set_if_missing OTELCOL_MINIO_ACCESS_KEY 'echo "otelcol-$(openssl rand -hex 6)"'
-set_if_missing OTELCOL_MINIO_SECRET_KEY PW
+# --- otelcol scoped object store key (log archive; provisioned by the role)
+set_if_missing OTELCOL_S3_ACCESS_KEY 'echo "otelcol-$(openssl rand -hex 6)"'
+set_if_missing OTELCOL_S3_SECRET_KEY PW
 
 # --- Splunk (deprecation-planned; set so config generation does not break) ---
 set_if_missing SPLUNK_ADMIN_PASSWORD PW

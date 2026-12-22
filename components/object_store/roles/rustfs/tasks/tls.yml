@@ -1,0 +1,131 @@
+---
+# rustfs/tasks/tls.yml — obtain and renew RustFS TLS certificate from step-ca.
+# Requires: step_client role applied, STEP_CA_PROVISIONER_PASSWORD set in environment.
+# Dependency: issuing CA must be reachable at rustfs_ca_url before this runs.
+#   If PKI is not yet deployed, run pki-setup.yml (make ansible-pki) first.
+
+- name: Check issuing CA reachability
+  ansible.builtin.uri:
+    url: "{{ rustfs_ca_url }}/health"
+    validate_certs: false
+    timeout: 5
+  register: rustfs_ca_health
+  failed_when: false
+
+- name: Warn if issuing CA is not reachable
+  ansible.builtin.debug:
+    msg: >-
+      Issuing CA at {{ rustfs_ca_url }} is not reachable — skipping TLS certificate issuance.
+      Run 'make ansible-pki' to deploy PKI, then re-run 'make ansible-object_store' to complete TLS setup.
+  when: rustfs_ca_health.status | default(0) != 200
+
+- name: Configure RustFS TLS (skipped when issuing CA is unreachable)
+  when: rustfs_ca_health.status | default(0) == 200
+  block:
+    # Root-owned parent: it also holds the root-only provisioner password.
+    - name: Create RustFS config directory
+      ansible.builtin.file:
+        path: "{{ rustfs_tls_dir | dirname }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Create RustFS certs directory
+      ansible.builtin.file:
+        path: "{{ rustfs_tls_dir }}"
+        state: directory
+        owner: rustfs
+        group: rustfs
+        mode: "0750"
+
+    - name: Assert STEP_CA_PROVISIONER_PASSWORD is set
+      ansible.builtin.assert:
+        that:
+          - lookup('env', 'STEP_CA_PROVISIONER_PASSWORD') | length > 0
+        fail_msg: "STEP_CA_PROVISIONER_PASSWORD environment variable is not set"
+
+    # Persist the JWK provisioner password (root-only) so the self-heal renewer
+    # can RE-ENROLL if the cert ever fully expires (`step ca renew` needs a still-
+    # valid cert; a long outage past notAfter is otherwise unrecoverable). The
+    # issuing CA's x509 policy bounds this credential to *.{{ domain_name }}.
+    # Mirrors the nexus cert-renewer pattern.
+    - name: Persist provisioner password for renewer re-enroll
+      ansible.builtin.copy:
+        content: "{{ lookup('env', 'STEP_CA_PROVISIONER_PASSWORD') }}"
+        dest: "{{ rustfs_prov_pass_persist }}"
+        owner: root
+        group: root
+        mode: "0600"
+      no_log: true
+
+    # Fails when the cert is missing, expired, issued for another name, or signed
+    # by a CA that has since been rebuilt — all of which need a fresh one.
+    - name: Check that the current certificate is valid under the current root CA
+      ansible.builtin.command:
+        cmd: >-
+          step certificate verify {{ rustfs_tls_cert }}
+          --host {{ rustfs_domain }} --roots {{ rustfs_ca_root }}
+      register: rustfs_cert_check
+      changed_when: false
+      failed_when: false
+
+    - name: Issue RustFS TLS certificate
+      when: rustfs_cert_check.rc != 0
+      block:
+        - name: Issue certificate via step ca
+          ansible.builtin.command:
+            # FQDN only: S3_ENDPOINT uses https://{fqdn}:{port}, and the issuing
+            # CA's x509 policy allows DNS names under the lab domain, never IPs.
+            # No no_log: only the password's file path is on the command line, and
+            # hiding the output would hide the CA's reason for a refusal.
+            cmd: >-
+              step ca certificate {{ rustfs_domain }}
+              {{ rustfs_tls_cert }}
+              {{ rustfs_tls_key }}
+              --provisioner {{ rustfs_jwk_provisioner }}
+              --provisioner-password-file {{ rustfs_prov_pass_persist }}
+              --ca-url {{ rustfs_ca_url }}
+              --root {{ rustfs_ca_root }}
+              --kty EC
+              --curve P-256
+              --not-after {{ rustfs_cert_duration }}
+              --force
+          changed_when: true
+
+    # Run on every play — corrects permissions even if a previous run stopped after issuance.
+    - name: Harden certificate file permissions
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        owner: rustfs
+        group: rustfs
+        mode: "{{ item.mode }}"
+      loop:
+        - { path: "{{ rustfs_tls_cert }}", mode: "0640" }
+        - { path: "{{ rustfs_tls_key }}", mode: "0600" }
+
+    # Self-heal renewer: oneshot service + timer. Renews at ~2/3 of the lifetime and
+    # re-enrolls when the cert has already expired. RustFS reloads the files itself.
+    - name: Deploy RustFS cert-renewer service template
+      ansible.builtin.template:
+        src: rustfs-cert-renewer.service.j2
+        dest: /etc/systemd/system/rustfs-cert-renewer.service
+        mode: "0644"
+      notify: Reload systemd
+
+    - name: Deploy RustFS cert-renewer timer template
+      ansible.builtin.template:
+        src: rustfs-cert-renewer.timer.j2
+        dest: /etc/systemd/system/rustfs-cert-renewer.timer
+        mode: "0644"
+      notify: Reload systemd
+
+    - name: Reload systemd for cert-renewer units
+      ansible.builtin.systemd:
+        daemon_reload: true
+
+    - name: Enable and start RustFS cert-renewer timer
+      ansible.builtin.systemd:
+        name: rustfs-cert-renewer.timer
+        enabled: true
+        state: started

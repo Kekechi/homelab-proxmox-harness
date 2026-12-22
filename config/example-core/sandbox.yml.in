@@ -5,7 +5,7 @@
 # Sandbox environment configuration
 # Copy to config/sandbox.yml and fill in your values.
 # Run `make configure` after editing to regenerate all downstream config files.
-# Secrets (API tokens, MinIO keys, passwords) go in .envrc and ansible vault — NOT here.
+# Secrets (API tokens, object store keys, passwords) go in .envrc and ansible vault — NOT here.
 
 environment: sandbox
 domain_name: "sandbox.example.com"          # used in Terraform DNS output hints only
@@ -53,4 +53,4 @@ terraform:
   pool_id: sandbox                       # Proxmox resource pool (operator creates this)
   vm_id_range_start: 200                 # First VM/LXC ID to use in sandbox
   clone_template_id: 0                   # Template VM ID to clone from (0 = create from scratch)
-  state_bucket: tfstate-sandbox          # MinIO bucket for Terraform state
+  state_bucket: tfstate-sandbox          # object store bucket for Terraform state

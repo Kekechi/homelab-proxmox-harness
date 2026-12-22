@@ -3,7 +3,7 @@
 # lib.sh — shared helpers for the destroy→rebuild verification loop
 #
 # Sourced by the scripts under scripts/loop/. Provides:
-#   - .envrc sourcing (the only readable path to PROXMOX_VE_* / MINIO_* secrets)
+#   - .envrc sourcing (the only readable path to PROXMOX_VE_* / S3_* secrets)
 #   - Proxmox API endpoint normalisation + a curl wrapper (pve_api)
 #   - config/<env>.yml value extraction (cfg)
 #
@@ -21,7 +21,7 @@ die()  { printf '\033[1;31mERROR:\033[0m %s\n' "$*" >&2; exit 1; }
 
 # --- secrets -----------------------------------------------------------------
 # .envrc is intentionally unreadable via cat/grep (anti-leak). Sourcing is the
-# supported path: it puts PROXMOX_VE_* / MINIO_* into the environment.
+# supported path: it puts PROXMOX_VE_* / S3_* into the environment.
 load_envrc() {
     [[ -f "${REPO_ROOT}/.envrc" ]] || die ".envrc not found — run 'make configure' and fill in secrets first"
     set -a
@@ -57,6 +57,18 @@ if node is None:
     sys.exit(0)
 print(node)
 PY
+}
+
+# --- state store --------------------------------------------------------------
+# Sets STORE_COMPONENT, STORE_IP, STORE_HOSTNAME, ... for whichever component provides
+# s3.endpoint, so no script here names a product.
+load_store_facts() {
+    local facts
+    facts="$(python3 "${REPO_ROOT}/scripts/generate-configs.py" --state-store "$ENV")" \
+        || die "could not resolve the state store from ${CONFIG_FILE}"
+    eval "$facts"
+    STORE_DIR="${REPO_ROOT}/components/${STORE_COMPONENT}"
+    [[ -d "$STORE_DIR" ]] || STORE_DIR="${REPO_ROOT}/components.local/${STORE_COMPONENT}"
 }
 
 # --- Proxmox API -------------------------------------------------------------

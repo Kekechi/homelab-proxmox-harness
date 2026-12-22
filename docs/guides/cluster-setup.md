@@ -95,7 +95,7 @@ If you have an existing `config/sandbox.yml` from a single-node setup:
          ip: "YOUR_PVE1_IP"
    ```
 3. **Add** `node: pve1` (or the appropriate node name) to every service block:
-   `minio`, `pki.root_ca`, `pki.issuing_ca`, `dns.auth`, `dns.dist`, `nexus`
+   `object_store`, `pki.root_ca`, `pki.issuing_ca`, `dns.auth`, `dns.dist`, `nexus`
 4. **Update** `infrastructure.storage.lxc_template_file_id` to:
    `"nfs-shared:vztmpl/debian-13-standard_13.0-1_amd64.tar.zst"`
 5. Run `make configure` — the generator will validate the new schema and emit

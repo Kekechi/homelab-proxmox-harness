@@ -8,21 +8,21 @@
 # further.
 #
 # Usage:
-#   bash scripts/loop/run.sh [ENV] [--keep-minio] [--from PHASE] [--to PHASE]
+#   bash scripts/loop/run.sh [ENV] [--keep-state] [--from PHASE] [--to PHASE]
 #
-#   --keep-minio   skip teardown+rebuild of MinIO/state (faster iteration when
-#                  MinIO and Terraform state are not under test).
+#   --keep-state   skip teardown+rebuild of the state store (faster iteration when
+#                  the store and Terraform state are not under test).
 #   --include-vms  destroy qemu VMs too (root-ca, splunk) in teardown — the TRUE
 #                  cold start from nothing. Without it, kept VMs + a wiped state
-#                  (MinIO recreate) collide at apply. Forwarded to teardown.sh.
-#   --from PHASE   start at PHASE (secrets|teardown|minio|configure|init|plan|
+#                  (store recreate) collide at apply. Forwarded to teardown.sh.
+#   --from PHASE   start at PHASE (secrets|teardown|store|configure|init|plan|
 #                  apply|deploy|gate|verify). Default: secrets.
 #   --to PHASE     stop after PHASE. Default: verify.
 #
 # Phases:
 #   secrets   fill any missing secrets into .envrc
-#   teardown  API sweep of the sandbox pool (incl. MinIO unless --keep-minio)
-#   minio     recreate MinIO LXC → ansible-minio → bootstrap scoped key to .envrc
+#   teardown  API sweep of the sandbox pool (incl. the state store unless --keep-state)
+#   store     recreate the state store LXC → its playbook → bootstrap scoped key to .envrc
 #   configure regenerate all config artifacts
 #   init      terraform init against the (empty) state bucket
 #   plan      terraform plan (TF_INPUT=0 — fail, never prompt)
@@ -40,14 +40,14 @@
 set -euo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-KEEP_MINIO=0
+KEEP_STATE=0
 INCLUDE_VMS=0
 FROM="secrets"
 TO="verify"
 ARGS=()
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        --keep-minio)  KEEP_MINIO=1; shift ;;
+        --keep-state)  KEEP_STATE=1; shift ;;
         --include-vms) INCLUDE_VMS=1; shift ;;
         --from)        FROM="$2"; shift 2 ;;
         --to)          TO="$2"; shift 2 ;;
@@ -64,8 +64,9 @@ source "${SELF_DIR}/lib.sh"
 # Unattended terraform + ansible: never prompt, don't choke on rebuilt host keys.
 export TF_INPUT=0
 export ANSIBLE_HOST_KEY_CHECKING=False
+load_store_facts
 
-PHASES=(secrets teardown minio configure init plan apply deploy gate verify)
+PHASES=(secrets teardown store configure init plan apply deploy gate verify)
 phase_idx() { local p="$1" i; for i in "${!PHASES[@]}"; do [[ "${PHASES[$i]}" == "$p" ]] && { echo "$i"; return; }; done; echo -1; }
 FROM_I=$(phase_idx "$FROM"); TO_I=$(phase_idx "$TO")
 (( FROM_I >= 0 )) || die "unknown --from phase: $FROM"
@@ -91,7 +92,7 @@ if active teardown; then
     [[ -n "$PKI_REL" ]] || die "CONTROLLER_PKI_DIR not in .env.mk — run 'make configure ENV=$ENV' first"
     PKI_DIR="${REPO_ROOT}/${PKI_REL}"
     TD_ARGS=("$ENV")
-    [[ "$KEEP_MINIO"  == 1 ]] && TD_ARGS+=(--keep-minio)
+    [[ "$KEEP_STATE"  == 1 ]] && TD_ARGS+=(--keep-state)
     [[ "$INCLUDE_VMS" == 1 ]] && TD_ARGS+=(--include-vms)
     bash "${SELF_DIR}/teardown.sh" "${TD_ARGS[@]}"
     # Controller-local PKI staging must be wiped for a TRUE cold start: a stale
@@ -112,7 +113,7 @@ if active teardown; then
     if [[ -f "${HOME}/.ssh/known_hosts" ]]; then
         log "Purging stale known_hosts entries for sandbox service IPs (rebuilt hosts re-key)"
         for _svc_ip in \
-            "$(cfg services.minio.ip)" \
+            "$STORE_IP" \
             "$(cfg services.pki.root_ca.ip)" \
             "$(cfg services.pki.issuing_ca.ip)" \
             "$(cfg services.dns.auth.ip)" \
@@ -127,17 +128,20 @@ if active teardown; then
     fi
 fi
 
-# --- minio -------------------------------------------------------------------
-if active minio && [[ "$KEEP_MINIO" != 1 ]]; then
-    banner minio
-    bash "${SELF_DIR}/recreate-minio.sh" "$ENV"
-    log "Provisioning MinIO via Ansible..."
+# --- store -------------------------------------------------------------------
+if active store && [[ "$KEEP_STATE" != 1 ]]; then
+    banner store
+    bash "${SELF_DIR}/recreate-store.sh" "$ENV"
+    # Before the play, not after it: the role reads its root credentials from the
+    # environment, and the secrets phase may have only just written them to .envrc.
+    load_envrc
+    log "Provisioning the state store via Ansible..."
     # Cold rebuild: Nexus does not exist yet, so base packages MUST fall back to
     # upstream. nexus_fallback defaults to 'fail' (see apt-fallback-policy.md);
     # override to 'upstream' here so this bootstrap deploy does not abort.
-    ( cd ansible && ansible-playbook -i inventory/ ../components/minio/playbook.yml --limit minio -e nexus_fallback=upstream )
-    log "Bootstrapping MinIO bucket + scoped IAM (writes scoped key to .envrc)..."
-    bash "${REPO_ROOT}/components/minio/bootstrap.sh" "$ENV"
+    ( cd ansible && ansible-playbook -i inventory/ "${STORE_DIR}/playbook.yml" --limit "$STORE_GROUP" -e nexus_fallback=upstream )
+    log "Bootstrapping state bucket + scoped key (writes scoped key to .envrc)..."
+    bash "${STORE_DIR}/bootstrap.sh" "$ENV"
     # re-source so the freshly-written scoped key is in this shell for init
     load_envrc
 fi
@@ -186,9 +190,9 @@ if active deploy; then
         if [[ "$st" != "running" ]]; then
             log "Starting offline root-ca VM ${RCA_VMID} on ${RCA_NODE}..."
             pve_api POST "/nodes/${RCA_NODE}/qemu/${RCA_VMID}/status/start" >/dev/null || warn "root-ca start call failed"
-            # Wait on the SAME real signal as the MinIO probe: N CONSECUTIVE full
+            # Wait on the SAME real signal as the store probe: N CONSECUTIVE full
             # SSH handshakes, not one lucky success during the freshly-booted
-            # path's lossy settling window (WS1/WS2 characterised this on the MinIO
+            # path's lossy settling window (WS1/WS2 characterised this on the store
             # LXC; a fresh qemu boot can settle on a similar timer). The first
             # ansible PKI play connects into this box immediately after, so a false
             # "ready" here would make that play fail UNREACHABLE on a half-settled

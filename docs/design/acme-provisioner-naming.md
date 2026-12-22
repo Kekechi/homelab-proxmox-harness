@@ -1,5 +1,8 @@
 # Design: Issuing-CA Provisioner Naming (ACME + JWK)
 
+Status: built and verified in sandbox on 2026-12-21 by a full cold rebuild. The live CA has
+`jwk` (JWK) and `acme` (ACME), and serves `/acme/acme/directory`. Not yet in production.
+
 ## Goal
 The issuing CA has two provisioners. The JWK provisioner issues certificates to in-repo
 services that enroll with a provisioner password (object store, artifact server,

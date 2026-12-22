@@ -66,15 +66,15 @@ BASE_SSH = {
     "default_user": "ubuntu",
 }
 
-BASE_MINIO = {
+BASE_STORE = {
     "enabled":      True,
     "network":      "lab",
     "node":         "pve",
     "ip":           "10.10.40.5",
     "port":         9000,
     "ansible_user": "root",
-    "hostname":     "minio",
-    "fqdn":         "minio.example.com",
+    "hostname":     "object-store",
+    "fqdn":         "object-store.example.com",
     "tls":          False,
 }
 
@@ -148,7 +148,7 @@ def make_cfg(*, infra=None, services=None, extra=None):
         "infrastructure": copy.deepcopy(infra if infra is not None else BASE_INFRA),
         "terraform":    BASE_TERRAFORM,
         "services":     copy.deepcopy(services if services is not None else {
-            "minio": BASE_MINIO,
+            "object_store": BASE_STORE,
             "pki":   BASE_PKI,
             "dns":   BASE_DNS,
             "nexus": BASE_NEXUS,
@@ -248,7 +248,7 @@ class TestValidationErrors(unittest.TestCase):
         """Service references a network not defined in infrastructure.networks → hard error."""
         cfg = make_cfg()
         cfg["infrastructure"]["default_network"] = None
-        cfg["services"]["minio"]["network"] = "nonexistent"
+        cfg["services"]["object_store"]["network"] = "nonexistent"
         # validate_schema passes (no stale gateway); resolve_network in gen_* would catch it
         # but we test via resolve_network directly
         old_stderr = sys.stderr
@@ -259,7 +259,7 @@ class TestValidationErrors(unittest.TestCase):
                     {"network": "nonexistent"},
                     cfg["infrastructure"]["networks"],
                     None,
-                    "minio",
+                    "object_store",
                 )
         finally:
             sys.stderr = old_stderr
@@ -269,16 +269,16 @@ class TestValidationErrors(unittest.TestCase):
         """Service has no 'network:' field and no default_network → hard error."""
         cfg = make_cfg()
         cfg["infrastructure"]["default_network"] = None
-        del cfg["services"]["minio"]["network"]
+        del cfg["services"]["object_store"]["network"]
         old_stderr = sys.stderr
         sys.stderr = io.StringIO()
         try:
             with self.assertRaises(SystemExit) as cm:
                 gen.resolve_network(
-                    cfg["services"]["minio"],
+                    cfg["services"]["object_store"],
                     cfg["infrastructure"]["networks"],
                     None,
-                    "minio",
+                    "object_store",
                 )
         finally:
             sys.stderr = old_stderr
@@ -287,8 +287,8 @@ class TestValidationErrors(unittest.TestCase):
     def test_stale_gateway_flat_service(self):
         """Flat service with 'gateway:' key → hard error."""
         cfg = make_cfg()
-        cfg["services"]["minio"]["gateway"] = "10.10.40.1"
-        assert_exits(self, cfg, "Remove 'gateway:' from service 'minio'")
+        cfg["services"]["object_store"]["gateway"] = "10.10.40.1"
+        assert_exits(self, cfg, "Remove 'gateway:' from service 'object_store'")
 
     def test_stale_gateway_nested_service(self):
         """Nested service sub-dict with 'gateway:' key → hard error."""
@@ -330,7 +330,7 @@ class TestTfvarsOutput(unittest.TestCase):
         """A service without enabled: true is absent from the services map."""
         import copy
         services = {
-            "minio": BASE_MINIO,
+            "object_store": BASE_STORE,
             "pki":   copy.deepcopy(BASE_PKI),
             "dns":   BASE_DNS,
             "nexus": BASE_NEXUS,
@@ -385,7 +385,7 @@ class TestTfvarsOutput(unittest.TestCase):
         cfg["services"]["pki"]["issuing_ca"]["network"] = "lab"
         cfg["services"]["dns"]["auth"]["network"]       = "lab"
         cfg["services"]["dns"]["dist"]["network"]       = "lan"
-        cfg["services"]["minio"]["network"]             = "lab"
+        cfg["services"]["object_store"]["network"]             = "lab"
 
         out = self._tfvars(cfg)
         dist = self._entry(out, "dns_dist")
@@ -399,7 +399,7 @@ class TestTfvarsOutput(unittest.TestCase):
 
     def test_sparse_absent_component_is_valid(self):
         """A component absent from services: is simply disabled — valid config."""
-        cfg = make_cfg(services={"minio": BASE_MINIO, "pki": BASE_PKI, "nexus": BASE_NEXUS})
+        cfg = make_cfg(services={"object_store": BASE_STORE, "pki": BASE_PKI, "nexus": BASE_NEXUS})
         silence_stderr(lambda: gen.validate_schema(cfg))  # must not exit
         out = self._tfvars(cfg)
         self.assertNotIn("dns_auth = {", out)
@@ -461,7 +461,7 @@ class TestInventoryOutput(unittest.TestCase):
     def test_sparse_no_dns_no_dns_groups(self):
         """Config without dns section → no dns_auth or dns_dist groups in inventory."""
         import copy
-        cfg = make_cfg(services={"minio": BASE_MINIO, "pki": BASE_PKI})
+        cfg = make_cfg(services={"object_store": BASE_STORE, "pki": BASE_PKI})
         out = self._inv(cfg)
         self.assertNotIn("dns_auth", out)
         self.assertNotIn("dns_dist", out)
@@ -470,7 +470,7 @@ class TestInventoryOutput(unittest.TestCase):
         """Config without pki section → no pki_ groups in inventory."""
         import copy
         dns = copy.deepcopy(BASE_DNS)
-        cfg = make_cfg(services={"minio": BASE_MINIO, "dns": dns})
+        cfg = make_cfg(services={"object_store": BASE_STORE, "dns": dns})
         out = self._inv(cfg)
         self.assertNotIn("pki_root_ca", out)
         self.assertNotIn("pki_issuing_ca", out)
@@ -561,38 +561,38 @@ class TestCapabilities(unittest.TestCase):
         return gen.resolve_consumes(cfg, components, providers, gen.CORE_CONSUMES)[:2]
 
     def test_hard_consume_missing_provider_errors(self):
-        """log_server enabled without minio (s3.endpoint) → validation error."""
+        """log_server enabled without a store (s3.endpoint) → validation error."""
         import copy
         services = {
-            "minio": copy.deepcopy(BASE_MINIO),
+            "object_store": copy.deepcopy(BASE_STORE),
             "pki": BASE_PKI, "dns": BASE_DNS, "nexus": BASE_NEXUS,
             "log_server": {"enabled": True, "node": "pve", "ip": "10.10.40.16/24",
                            "ct_id": 206, "ansible_user": "root", "hostname": "log-server"},
         }
-        services["minio"]["enabled"] = False
+        services["object_store"]["enabled"] = False
         cfg = make_cfg(services=services)
         with self.assertRaises(SystemExit) as cm:
             silence_stderr(lambda: self._resolved(cfg))
         self.assertIn("s3.endpoint", str(cm.exception.code))
 
     def test_optional_consume_absent_provider_no_var(self):
-        """pki disabled → minio_ca_url does not exist (no dummy value)."""
+        """pki disabled → rustfs_ca_url does not exist (no dummy value)."""
         import copy
         services = {
-            "minio": BASE_MINIO,
+            "object_store": BASE_STORE,
             "pki": copy.deepcopy(BASE_PKI),
             "dns": BASE_DNS, "nexus": BASE_NEXUS,
         }
         services["pki"]["enabled"] = False
         cfg = make_cfg(services=services)
         group_vars, _ = self._resolved(cfg)
-        self.assertNotIn("minio_ca_url", group_vars.get("minio", {}))
+        self.assertNotIn("rustfs_ca_url", group_vars.get("object_store", {}))
 
     def test_optional_consume_present_provider_resolves(self):
-        """pki enabled → minio/nexus consume ca.url."""
+        """pki enabled → object_store/nexus consume ca.url."""
         cfg = make_cfg()
         group_vars, _ = self._resolved(cfg)
-        self.assertEqual(group_vars["minio"]["minio_ca_url"], "https://ca.test.example.com")
+        self.assertEqual(group_vars["object_store"]["rustfs_ca_url"], "https://ca.test.example.com")
         self.assertEqual(group_vars["nexus"]["nexus_ca_url"], "https://ca.test.example.com")
 
     def test_many_aggregates_dns_records(self):
@@ -600,7 +600,7 @@ class TestCapabilities(unittest.TestCase):
         cfg = make_cfg()
         group_vars, _ = self._resolved(cfg)
         names = {r["name"] for r in group_vars["dns_auth"]["dns_records"]}
-        self.assertIn("minio", names)
+        self.assertIn("object-store", names)
         self.assertIn("nexus", names)
         self.assertIn("root-ca", names)
 
@@ -621,7 +621,7 @@ class TestCapabilities(unittest.TestCase):
     def test_core_apt_source_default_empty(self):
         """nexus disabled → nexus_apt_proxy defaults to "" (falsy) in all.vars."""
         import copy
-        services = {"minio": BASE_MINIO, "pki": BASE_PKI, "dns": BASE_DNS,
+        services = {"object_store": BASE_STORE, "pki": BASE_PKI, "dns": BASE_DNS,
                     "nexus": copy.deepcopy(BASE_NEXUS)}
         services["nexus"]["enabled"] = False
         cfg = make_cfg(services=services)
@@ -744,8 +744,8 @@ class TestUnknownKeys(unittest.TestCase):
         return str(cm.exception.code)
 
     def test_typo_is_rejected_with_hint(self):
-        msg = self._error(lambda s: s["minio"].update(fdqn="x"))
-        self.assertIn("services.minio.fdqn (did you mean 'fqdn'?)", msg)
+        msg = self._error(lambda s: s["object_store"].update(fdqn="x"))
+        self.assertIn("services.object_store.fdqn (did you mean 'fqdn'?)", msg)
 
     def test_all_offenders_reported_including_disabled(self):
         def mutate(s):
@@ -792,8 +792,50 @@ class TestPkiVars(unittest.TestCase):
         self.assertEqual(groups["pki_root_ca"]["vars"], {"step_ca_root_ca_name": "Custom Root"})
         issuing = groups["pki_issuing_ca"]["vars"]
         self.assertEqual(issuing["step_ca_issuing_ca_name"], "Homelab Issuing CA")
-        self.assertEqual(groups["minio"]["vars"]["minio_ca_url"],
+        self.assertEqual(groups["object_store"]["vars"]["rustfs_ca_url"],
                          "https://" + issuing["step_ca_issuing_ca_dns"])
+
+    def test_jwk_provisioner_name_has_one_source(self):
+        """The CA's init var and every consumer follow the one config value."""
+        import yaml
+        for configured, expected in ((None, "jwk"), ("enroll", "enroll")):
+            cfg = make_cfg()
+            if configured:
+                cfg["services"]["pki"]["issuing_ca"]["jwk_provisioner"] = configured
+            groups = yaml.safe_load(gen.gen_inventory(cfg, "sandbox"))["all"]["children"]
+            self.assertEqual(groups["pki_issuing_ca"]["vars"]["step_ca_issuing_jwk_provisioner"], expected)
+            for name, prefix in (("object_store", "rustfs"), ("nexus", "nexus")):
+                self.assertEqual(groups[name]["vars"][f"{prefix}_jwk_provisioner"], expected)
+
+
+class TestStateStore(unittest.TestCase):
+    """The core finds the Terraform state store by capability, not by name."""
+
+    def test_endpoint_follows_tls(self):
+        cfg = make_cfg()
+        out = gen.gen_envrc(cfg, "sandbox")
+        self.assertIn('export S3_ENDPOINT="http://10.10.40.5:9000"', out)
+        self.assertNotIn("AWS_CA_BUNDLE", out)
+        cfg["services"]["object_store"]["tls"] = True
+        out = gen.gen_envrc(cfg, "sandbox")
+        self.assertIn('export S3_ENDPOINT="https://object-store.example.com:9000"', out)
+        self.assertIn("export AWS_CA_BUNDLE=", out)
+
+    def test_facts_merge_resource_overrides(self):
+        cfg = make_cfg()
+        cfg["services"]["object_store"]["resources"] = {"disk_gb": 20}
+        out = gen.shell_facts(cfg, gen.discover_components())
+        self.assertIn("STORE_COMPONENT=object_store\n", out)
+        self.assertIn("STORE_DISK_GB=20\n", out)
+        self.assertIn("STORE_MEMORY_MB=2048\n", out)
+
+    def test_no_store_configured(self):
+        cfg = make_cfg()
+        del cfg["services"]["object_store"]
+        self.assertNotIn("S3_ENDPOINT", gen.gen_envrc(cfg, "sandbox"))
+        self.assertIn("STATE_STORE := \n", gen.gen_env_mk(cfg, "sandbox"))
+        with self.assertRaises(SystemExit):
+            gen.shell_facts(cfg, gen.discover_components())
 
 
 class TestRetiredGroupVars(unittest.TestCase):
@@ -827,21 +869,29 @@ class TestEnvrcSmartMerge(unittest.TestCase):
                 f.write(existing)
             return gen.atomic_write(path, generated)
 
+    def test_generator_conditional_line_not_carried(self):
+        """Turning TLS off drops the generated CA bundle line; operator keys stay."""
+        existing = ('export AWS_CA_BUNDLE="${_envrc_dir}/.pki/root_ca.crt"\n'
+                    'export MY_KEY="mine"\n')
+        merged = self._merge(existing, "# nothing conditional emitted\n")
+        self.assertNotIn("AWS_CA_BUNDLE", merged)
+        self.assertIn('export MY_KEY="mine"', merged)
+
     def test_filled_secret_preserved(self):
         """A filled-in secret survives regeneration over its CHANGE_ME slot."""
-        existing  = 'export MINIO_ROOT_PASSWORD="realvalue123"\n'
-        generated = f'export MINIO_ROOT_PASSWORD="{gen.CHANGE_ME}"\n'
+        existing  = 'export S3_ROOT_PASSWORD="realvalue123"\n'
+        generated = f'export S3_ROOT_PASSWORD="{gen.CHANGE_ME}"\n'
         merged = self._merge(existing, generated)
-        self.assertIn('export MINIO_ROOT_PASSWORD="realvalue123"', merged)
+        self.assertIn('export S3_ROOT_PASSWORD="realvalue123"', merged)
         self.assertNotIn(gen.CHANGE_ME, merged)
 
     def test_operator_added_key_carried_over(self):
         """An export the generator never emitted is carried, not deleted."""
         existing = (
-            'export MINIO_ROOT_PASSWORD="realvalue123"\n'
+            'export S3_ROOT_PASSWORD="realvalue123"\n'
             'export OPERATOR_CUSTOM_FLAG="keep-me"\n'
         )
-        generated = f'export MINIO_ROOT_PASSWORD="{gen.CHANGE_ME}"\n'
+        generated = f'export S3_ROOT_PASSWORD="{gen.CHANGE_ME}"\n'
         merged = self._merge(existing, generated)
         self.assertIn('export OPERATOR_CUSTOM_FLAG="keep-me"', merged)
         self.assertIn(".envrc.local", merged)  # carried block points at the seam
@@ -849,7 +899,7 @@ class TestEnvrcSmartMerge(unittest.TestCase):
     def test_carry_over_idempotent(self):
         """Regenerating twice does not duplicate carried lines or headers."""
         existing  = 'export OPERATOR_CUSTOM_FLAG="keep-me"\n'
-        generated = f'export MINIO_ROOT_PASSWORD="{gen.CHANGE_ME}"\n'
+        generated = f'export S3_ROOT_PASSWORD="{gen.CHANGE_ME}"\n'
         once  = self._merge(existing, generated)
         twice = self._merge(once, generated)
         self.assertEqual(once.count('export OPERATOR_CUSTOM_FLAG="keep-me"'), 1)

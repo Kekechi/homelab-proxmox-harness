@@ -4,13 +4,13 @@
 #
 # Deletes every guest that is a member of terraform.pool_id, scoped to that
 # pool ONLY. Simpler than `terraform destroy` and it sidesteps the bootstrap
-# paradox (TF state lives in the MinIO box this sweep also removes).
+# paradox (TF state lives in the store this sweep also removes).
 #
 # Usage:
-#   bash scripts/loop/teardown.sh [ENV] [--keep-minio] [--dry-run]
+#   bash scripts/loop/teardown.sh [ENV] [--keep-state] [--dry-run]
 #
-#   --keep-minio  leave the MinIO LXC (name matches *minio*) running, for faster
-#                 iteration when MinIO/state are not under test. Default: full wipe.
+#   --keep-state  leave the state store LXC running, for faster
+#                 iteration when the state store is not under test. Default: full wipe.
 #   --dry-run     print what would be deleted; mutate nothing.
 #
 # Safety:
@@ -20,13 +20,13 @@
 set -euo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-KEEP_MINIO=0
+KEEP_STATE=0
 DRY_RUN=0
 INCLUDE_VMS=0
 ARGS=()
 for a in "$@"; do
     case "$a" in
-        --keep-minio)  KEEP_MINIO=1 ;;
+        --keep-state)  KEEP_STATE=1 ;;
         --dry-run)     DRY_RUN=1 ;;
         --include-vms) INCLUDE_VMS=1 ;;
         *)             ARGS+=("$a") ;;
@@ -37,10 +37,11 @@ export ENV
 # shellcheck source=lib.sh
 source "${SELF_DIR}/lib.sh"
 load_envrc
+load_store_facts
 _pve_init
 
 log "Teardown target pool: ${POOL_ID} (vmid range ${VMID_MIN}-${VMID_MAX})"
-[[ "$KEEP_MINIO"   == 1 ]] && log "  --keep-minio: MinIO LXC will be preserved"
+[[ "$KEEP_STATE"   == 1 ]] && log "  --keep-state: state store LXC will be preserved"
 [[ "$DRY_RUN"      == 1 ]] && log "  --dry-run: no mutations will be performed"
 # Clone-based VMs (e.g. root-ca, splunk) are created from templates. The earlier
 # rationale here — "the sandbox token cannot clone them (Permission check
@@ -138,8 +139,8 @@ for line in "${MEMBERS[@]}"; do
         warn "SKIP ${vmid} (${name}) — template range, never deleted"
         continue
     fi
-    if [[ "$KEEP_MINIO" == 1 && "$name" == *minio* ]]; then
-        log "KEEP ${vmid} (${name}) — --keep-minio"
+    if [[ "$KEEP_STATE" == 1 && "$name" == "$STORE_HOSTNAME" ]]; then
+        log "KEEP ${vmid} (${name}) — --keep-state"
         continue
     fi
     if [[ "$INCLUDE_VMS" == 0 && "$typ" == "qemu" ]]; then
@@ -168,7 +169,7 @@ done
 # --- wait for every deleted guest to be truly GONE ---------------------------
 # The DELETE above only QUEUES an async purge task; the API returns before the
 # guest is actually removed. If teardown declares "complete" while a purge is
-# still in flight, the next loop phase (recreate-minio / run.sh) collides with
+# still in flight, the next loop phase (recreate-store / run.sh) collides with
 # "CT <vmid> already exists". So poll each deleted vmid — lxc and qemu both, at
 # their respective API paths — until status/current reports "gone". Polling all
 # at once lets the node's concurrent purges overlap instead of serialising a

@@ -39,6 +39,7 @@ from .helpers import (
     remove_retired_group_vars,
     write_file,
 )
+from .state_store import shell_facts, state_store
 from .render import InstanceContext, render_vars, yaml_var
 from .validation import validate_schema
 from .emit.ansible_cfg import gen_ansible_cfg
@@ -53,6 +54,8 @@ __all__ = [
     "build_providers",
     "report_reconvergence",
     "resolve_consumes",
+    "shell_facts",
+    "state_store",
     "InstanceContext",
     "render_vars",
     "yaml_var",
@@ -94,6 +97,7 @@ def main():
             path = os.path.join(REPO_ROOT, "config", f"{ex_env}.yml.example")
             write_file(path, gen_config_example(ex_env), f"{ex_env} example")
         return
+    facts_only = "--state-store" in args
     args = [a for a in args if not a.startswith("--")]
 
     if not args:
@@ -103,6 +107,10 @@ def main():
     else:
         print(f"Usage: generate-configs.py [sandbox|production] [--force]", file=sys.stderr)
         sys.exit(1)
+
+    if facts_only:
+        print(shell_facts(load_config(env), discover_components()), end="")
+        return
 
     print(f"Generating config for environment: {env}")
 
@@ -150,7 +158,7 @@ def main():
     print()
     print(f"Done. Next steps:")
     if remaining:
-        print(f"  1. Fill in secrets in .envrc (API token, MinIO keys)")
+        print(f"  1. Fill in secrets in .envrc (API token, passwords)")
         print(f"  2. Run: direnv allow")
         print(f"  3. Run: make init && make plan")
     else:

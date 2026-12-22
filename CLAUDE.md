@@ -5,7 +5,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Project Purpose
 
 Homelab Proxmox Private Cloud managed with Terraform (`bpg/proxmox` v0.99.0+) and Ansible.
-State backend: MinIO (self-hosted S3, LXC on Proxmox) with a GitLab HTTP migration path.
+State backend: RustFS (self-hosted S3, LXC on Proxmox; component `object_store`) with a GitLab HTTP migration path.
 The agent runs on a dedicated controller host; agent-host connection facts live in the config's `agent:` section.
 
 **This repository is public.** Do not commit or write to docs anything that reveals specific network topology, firewall product names, internal IPs, domain names, or deployment-specific implementation details. Keep committed docs at intent level.
@@ -30,7 +30,7 @@ The agent runs on a dedicated controller host; agent-host connection facts live 
 | **production** | `config/production.yml` | No — plan only | `tfstate-production` |
 
 Switch environments with `ENV=`: `make plan ENV=production`
-Production credentials (`operator-production` token, production MinIO key) never exist on the agent host — applies would fail at auth. This is intentional.
+Production credentials (`operator-production` token, production object store key) never exist on the agent host — applies would fail at auth. This is intentional.
 
 ---
 
@@ -115,7 +115,7 @@ Makefile                  make help for all targets
 cp config/sandbox.yml.example config/sandbox.yml
 # Edit config/sandbox.yml with your values
 make configure               # generates tfvars, inventory, ansible.cfg, envrc
-# Fill in secrets in .envrc (API token, MinIO keys)
+# Fill in secrets in .envrc (API token, object store keys)
 direnv allow
 
 # Sandbox — init once, then plan+apply

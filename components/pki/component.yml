@@ -29,17 +29,23 @@ instances:
     resources: {cores: 1, memory_mb: 512, disk_gb: 8}
     config:
       required: [node, ip, ct_id]
-      optional: [ansible_user, hostname, resources, network, ca_name,
+      optional: [ansible_user, hostname, resources, network, ca_name, jwk_provisioner,
                  dns_name, dns_ttl, dns_aliases, dns]
       defaults:
         hostname: issuing-ca
         ca_name: "Homelab Issuing CA"
+        # The only definition of this name. Never "acme": step would then call the
+        # ACME provisioner "acme-1" (docs/design/acme-provisioner-naming.md).
+        jwk_provisioner: jwk
     vars:
       step_ca_issuing_ca_name: "{ca_name}"
       step_ca_issuing_ca_dns: "ca.{domain}" # the CA cert carries only DNS SANs
+      step_ca_issuing_jwk_provisioner: "{jwk_provisioner}"
     provides:
       - capability: ca.url
         value: "https://{vars.step_ca_issuing_ca_dns}"
+      - capability: ca.jwk_provisioner
+        value: "{vars.step_ca_issuing_jwk_provisioner}"
 
 ansible:
   playbook: playbook.yml
@@ -50,6 +56,6 @@ env:
     - {name: STEP_CA_ROOT_PASSWORD, comment: "password protecting the Root CA private key"}
     - {name: STEP_CA_ISSUING_PASSWORD, comment: "password protecting the Issuing CA private key"}
     - {name: STEP_CA_LXC_ROOT_PASSWORD, comment: "root account password for the Issuing CA LXC"}
-    - {name: STEP_CA_PROVISIONER_PASSWORD, comment: "JWK provisioner password (used by minio TLS setup)"}
+    - {name: STEP_CA_PROVISIONER_PASSWORD, comment: "JWK provisioner password (used by services enrolling for TLS)"}
 
 placeholder: CHANGE_ME

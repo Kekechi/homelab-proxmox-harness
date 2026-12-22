@@ -14,7 +14,8 @@ collect_header "issuing-ca"
 if ! reachable "$GROUP"; then note "host $GROUP unreachable over ssh — no dump"; exit 0; fi
 
 section "step ca provisioner list (full JSON — names, types, JWK/ACME, claims, scopes)"
-# The running CA's own view. Names + types here are the acme/acme-1 naming truth.
+# The running CA's own view. Expected: one JWK provisioner (services.pki.issuing_ca
+# jwk_provisioner) and one ACME provisioner named "acme".
 rssh "$GROUP" \
   "step ca provisioner list --ca-url https://ca.${DOMAIN} \
      --root /etc/step-ca/certs/root_ca.crt 2>/dev/null" 2>/dev/null \

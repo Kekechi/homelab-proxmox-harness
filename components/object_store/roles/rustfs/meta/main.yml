@@ -1,0 +1,5 @@
+---
+# `when` on a meta dependency sees inventory/group vars and defaults, not play-level vars.
+dependencies:
+  - role: step_client
+    when: rustfs_tls_enabled | default(false)

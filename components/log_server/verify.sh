@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # verify-log-server.sh — Tier-1 behavioral verify for the otelcol-contrib log
-# server (syslog receivers -> awss3 MinIO sink). READ-ONLY.
+# server (syslog receivers -> awss3 object store sink). READ-ONLY apart from one test log line.
 set -uo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/../../scripts/verify/lib.sh" "log-server"
+source "$(dirname "${BASH_SOURCE[0]}")/../../scripts/s3-client.sh"
 GROUP="log_server"
 hdr
 
@@ -29,15 +30,25 @@ b1516="$(rssh "$GROUP" \
 if [[ "${b1515:-0}" -ge 1 ]]; then pass "syslog receiver bound on :1515 (DNS logs)";  else fail "syslog receiver NOT bound on :1515"; fi
 if [[ "${b1516:-0}" -ge 1 ]]; then pass "syslog receiver bound on :1516 (auth events)"; else fail "syslog receiver NOT bound on :1516"; fi
 
-# 4. Behavioral — the running config routes to the awss3 (MinIO) sink. This is
-#    the decoupled-from-Splunk default sink; confirming it is wired proves logs
-#    have a durable destination.
-s3="$(rssh "$GROUP" \
-  'grep -c "awss3" /etc/otelcol-contrib/config.yaml' 2>/dev/null)"
-if [[ "${s3:-0}" -ge 1 ]]; then
-    pass "awss3 (MinIO) exporter wired in effective config"
+# 4. Behavioral — a log line sent to the receiver ends up in the bucket. The collector
+#    uploads once per batch timeout, so this waits up to that long plus a minute.
+BUCKET="$(rssh "$GROUP" "sed -n 's/.*s3_bucket: \"\(.*\)\"/\1/p' /etc/otelcol-contrib/config.yaml" 2>/dev/null)"
+BATCH="$(rssh "$GROUP" "sed -n 's/^    timeout: \"\([0-9]*\)s\"/\1/p' /etc/otelcol-contrib/config.yaml" 2>/dev/null)"
+MARK="verify-delivery-$(date +%s)-$RANDOM"
+if ! (s3_admin_alias store) 2>/dev/null; then
+    fail "log delivery not checked: needs 'rc' and S3_* from .envrc on this machine"
+elif [[ -z "$BUCKET" || -z "$BATCH" ]]; then
+    fail "log delivery not checked: bucket or batch timeout missing from the live config"
+elif ! rssh "$GROUP" "printf '<86>1 %s verify verify - - - %s\\n' \"\$(date -u +%Y-%m-%dT%H:%M:%SZ)\" '$MARK' > /dev/tcp/127.0.0.1/1516" 2>/dev/null; then
+    fail "could not send a test line to :1516"
 else
-    fail "awss3 (MinIO) exporter NOT present in effective config"
+    s3_admin_alias store
+    info "test line sent; waiting for the next upload (batch timeout ${BATCH}s)"
+    if S3_BUCKET="$BUCKET" python3 "$(dirname "${BASH_SOURCE[0]}")/find-log-line.py" "$MARK" $((BATCH + 60)); then
+        pass "a test log line reached the bucket (gzip)"
+    else
+        fail "test log line did not reach bucket ${BUCKET} within $((BATCH + 60))s"
+    fi
 fi
 
 verify_summary

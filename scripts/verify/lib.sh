@@ -39,6 +39,7 @@ hdr()  { printf '%s== verify-%s ==%s\n' "$_c_cyn" "$_SVC" "$_c_rst"; }
 pass() { printf '  %s[PASS]%s %s\n' "$_c_grn" "$_c_rst" "$*"; }
 fail() { printf '  %s[FAIL]%s %s\n' "$_c_red" "$_c_rst" "$*"; _FAILS=$((_FAILS+1)); }
 skip() { printf '  %s[SKIP]%s %s\n' "$_c_yel" "$_c_rst" "$*"; }
+warn() { printf '  %s[WARN]%s %s\n' "$_c_yel" "$_c_rst" "$*"; }  # visible, does not fail the gate
 info() { printf '  %s[ .. ]%s %s\n' "$_c_cyn" "$_c_rst" "$*"; }
 
 # assert <description> <expected> <actual> — pass iff expected == actual.
@@ -119,6 +120,18 @@ PY
 }
 host_ip()   { _inv_lookup "$1" ansible_host; }
 host_user() { _inv_lookup "$1" ansible_user; }
+
+# group_var <inventory-group> <var> — a scalar group var from the generated inventory.
+group_var() {
+    python3 - "$INVENTORY_FILE" "$1" "$2" <<'PY'
+import sys, yaml
+inv = yaml.safe_load(open(sys.argv[1]))
+group = inv.get("all", {}).get("children", {}).get(sys.argv[2]) or {}
+value = (group.get("vars") or {}).get(sys.argv[3])
+if value is not None:
+    print(value)
+PY
+}
 
 # rssh <group> <remote-command> — run a read-only command on the group's host.
 # Resolves user@ip from the inventory. Returns the command's stdout + exit code.

@@ -16,7 +16,7 @@ instances:
       - capability: syslog.target
         value: "{ip}"
     consumes:
-      otelcol_minio_endpoint: {capability: s3.endpoint} # hard — the primary log sink
+      otelcol_s3_endpoint: {capability: s3.endpoint} # hard — the primary log sink
       otelcol_splunk_hec_url:
         capability: splunk.hec
         optional: true
@@ -28,7 +28,7 @@ ansible:
 env:
   header: "OTel Collector credentials — used by the log_server component playbook"
   vars:
-    - {name: OTELCOL_MINIO_ACCESS_KEY, comment: "write-scoped key for otelcol-logs bucket"}
-    - {name: OTELCOL_MINIO_SECRET_KEY, comment: "write-scoped secret"}
+    - {name: OTELCOL_S3_ACCESS_KEY, comment: "write-scoped key for otelcol-logs bucket"}
+    - {name: OTELCOL_S3_SECRET_KEY, comment: "write-scoped secret"}
 
 placeholder: CHANGE_ME

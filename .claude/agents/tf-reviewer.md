@@ -41,7 +41,7 @@ manifest), never component-name reaches.
 
 ### Terraform Correctness
 - [ ] `required_version` and `required_providers` pinned in `versions.tf`
-- [ ] Backend configured correctly (S3 for MinIO with `force_path_style = true`)
+- [ ] Backend configured correctly (S3 with `use_path_style = true` and `use_lockfile = true`)
 - [ ] Variables and outputs have descriptions and appropriate types
 - [ ] No duplicate VM/CT IDs across `config/<env>.yml`
 - [ ] `stop_on_destroy = true` on VMs/LXCs

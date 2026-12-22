@@ -1,0 +1,6 @@
+---
+- name: Deploy the object store on its LXC
+  hosts: object_store
+  roles:
+    - common
+    - rustfs

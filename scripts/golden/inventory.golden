@@ -12,23 +12,24 @@ all:
       - {ip: "10.20.30.13", fqdn: "auth.lab.example.com"}
       - {ip: "10.20.30.14", fqdn: "dist.lab.example.com"}
       - {ip: "10.20.30.16", fqdn: "log-server.lab.example.com"}
-      - {ip: "10.20.30.10", fqdn: "minio.lab.example.com"}
       - {ip: "10.20.30.15", fqdn: "nexus.lab.example.com"}
+      - {ip: "10.20.30.10", fqdn: "object-store.lab.example.com"}
       - {ip: "10.20.30.12", fqdn: "ca.lab.example.com"}
     # consumed capabilities
     common_log_server_address: "10.20.30.16"  # syslog.target ← log_server
     nexus_apt_proxy: "http://10.20.30.15:8081"  # apt.source ← nexus
   children:
-    minio:
+    object_store:
       vars:
         # own config
-        minio_domain: minio.lab.example.com  # services.minio.fqdn
-        minio_endpoint_ip: 10.20.30.10  # services.minio.ip
-        minio_tls_enabled: true  # services.minio.tls
+        rustfs_domain: object-store.lab.example.com  # services.object_store.fqdn
+        rustfs_port: 9000  # services.object_store.port
+        rustfs_tls_enabled: true  # services.object_store.tls
         # consumed capabilities
-        minio_ca_url: "https://ca.lab.example.com"  # ca.url ← pki.issuing_ca
+        rustfs_ca_url: "https://ca.lab.example.com"  # ca.url ← pki.issuing_ca
+        rustfs_jwk_provisioner: "jwk"  # ca.jwk_provisioner ← pki.issuing_ca
       hosts:
-        minio-server:
+        object-store:
           ansible_host: 10.20.30.10
           ansible_user: root
     pki_root_ca:
@@ -44,6 +45,7 @@ all:
         # own config
         step_ca_issuing_ca_dns: ca.lab.example.com  # domain_name
         step_ca_issuing_ca_name: Homelab Issuing CA  # services.pki.issuing_ca.ca_name (manifest default)
+        step_ca_issuing_jwk_provisioner: jwk  # services.pki.issuing_ca.jwk_provisioner (manifest default)
       hosts:
         issuing-ca:
           ansible_host: 10.20.30.12
@@ -65,6 +67,7 @@ all:
         nexus_tls_enabled: false  # services.nexus.tls (manifest default)
         # consumed capabilities
         nexus_ca_url: "https://ca.lab.example.com"  # ca.url ← pki.issuing_ca
+        nexus_jwk_provisioner: "jwk"  # ca.jwk_provisioner ← pki.issuing_ca
       hosts:
         nexus-server:
           ansible_host: 10.20.30.15
@@ -76,8 +79,8 @@ all:
           - {name: "auth", ip: "10.20.30.13", ttl: 3600}
           - {name: "dist", ip: "10.20.30.14", ttl: 3600}
           - {name: "log-server", ip: "10.20.30.16", ttl: 3600}
-          - {name: "minio", ip: "10.20.30.10", ttl: 3600}
           - {name: "nexus", ip: "10.20.30.15", ttl: 3600}
+          - {name: "object-store", ip: "10.20.30.10", ttl: 3600}
           - {name: "ca", ip: "10.20.30.12", ttl: 3600}
       hosts:
         dns-auth:
@@ -100,7 +103,7 @@ all:
     log_server:
       vars:
         # consumed capabilities
-        otelcol_minio_endpoint: "https://minio.lab.example.com:9000"  # s3.endpoint ← minio
+        otelcol_s3_endpoint: "https://object-store.lab.example.com:9000"  # s3.endpoint ← object_store
       hosts:
         log-server:
           ansible_host: 10.20.30.16

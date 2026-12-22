@@ -22,7 +22,7 @@ A thin prompt ("assess my project") produces a shallow assessment. Include:
 ### Examples
 
 ```
-/assess Thorough project review. Concerns: (1) Is the MinIO bootstrap
+/assess Thorough project review. Concerns: (1) Is the object store bootstrap
 consistent with our config centralization policy? (2) Are there hardcoded
 values that should come from sandbox.yml?
 Intent: all config comes from one YAML per environment, no env-specific

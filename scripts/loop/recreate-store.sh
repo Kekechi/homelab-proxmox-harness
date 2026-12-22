@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
 # =============================================================================
-# recreate-minio.sh — create the MinIO LXC via the Proxmox API + cloud-init
+# recreate-store.sh — create the state store LXC via the Proxmox API + cloud-init
 #
-# Replaces the legacy GUI / `pct exec` procedure. MinIO is outside the Terraform
+# Replaces the legacy GUI / `pct exec` procedure. The store is outside the Terraform
 # graph (it holds the TF state bucket — bootstrap paradox), so it is recreated
 # with a direct API call and SSH-key injection, then provisioned by Ansible.
 #
 # Usage:
-#   bash scripts/loop/recreate-minio.sh [ENV] [--vmid N] [--no-wait]
+#   bash scripts/loop/recreate-store.sh [ENV] [--vmid N] [--no-wait]
 #     --vmid N    override the LXC id (default: terraform.vm_id_range_start).
 #                 Use a scratch id (e.g. 1099) to smoke-test create capability.
 #     --no-wait   don't block on SSH readiness after start.
 #
-# Mirrors the deployed spec: unprivileged, nesting=1, 8G rootfs, bridge from
+# Mirrors the deployed spec: unprivileged, nesting=1, size from the manifest, bridge from
 # infrastructure.networks. SSH key comes from config ssh.public_key.
 # =============================================================================
 set -euo pipefail
@@ -38,15 +38,14 @@ load_envrc
 _pve_init
 
 # --- resolve spec from config ------------------------------------------------
-NODE="$(cfg services.minio.node)"
-IP="$(cfg services.minio.ip)"
-HOSTNAME="$(cfg services.minio.hostname)"
-MAC="$(cfg services.minio.mac)"          # optional: pin the LXC MAC (see NET0 note below)
-NET_NAME="$(cfg services.minio.network)"; : "${NET_NAME:=$(cfg infrastructure.default_network)}"
-BRIDGE="$(cfg "infrastructure.networks.${NET_NAME}.bridge")"
-GATEWAY="$(cfg "infrastructure.networks.${NET_NAME}.gateway")"
-CIDR="$(cfg "infrastructure.networks.${NET_NAME}.cidr")"
-PREFIX="${CIDR##*/}"; : "${PREFIX:=24}"
+load_store_facts
+NODE="$STORE_NODE"
+IP="$STORE_IP"
+HOSTNAME="$STORE_HOSTNAME"
+MAC="$STORE_MAC"          # optional: pin the LXC MAC (see NET0 note below)
+BRIDGE="$STORE_BRIDGE"
+GATEWAY="$STORE_GATEWAY"
+PREFIX="${STORE_CIDR##*/}"
 TEMPLATE="$(cfg infrastructure.storage.lxc_template_file_id)"
 DATASTORE="$(cfg infrastructure.storage.datastore_id)"
 SSH_KEY="$(cfg ssh.public_key)"
@@ -57,11 +56,11 @@ VMID="${VMID_OVERRIDE:-$(cfg terraform.vm_id_range_start)}"
 [[ -n "$IP_OVERRIDE" ]] && IP="$IP_OVERRIDE"
 
 [[ -n "$NODE" && -n "$IP" && -n "$BRIDGE" && -n "$GATEWAY" && -n "$TEMPLATE" && -n "$DATASTORE" && -n "$SSH_KEY" ]] \
-    || die "incomplete MinIO spec from config/${ENV}.yml (node=$NODE ip=$IP bridge=$BRIDGE gw=$GATEWAY template=$TEMPLATE ds=$DATASTORE)"
+    || die "incomplete state store spec from config/${ENV}.yml (node=$NODE ip=$IP bridge=$BRIDGE gw=$GATEWAY template=$TEMPLATE ds=$DATASTORE)"
 
-log "Recreating MinIO LXC: vmid=${VMID} host=${HOSTNAME} node=${NODE} ip=${IP}/${PREFIX} bridge=${BRIDGE}"
+log "Recreating state store LXC: vmid=${VMID} host=${HOSTNAME} node=${NODE} ip=${IP}/${PREFIX} bridge=${BRIDGE}"
 
-# Pin the MAC when config provides one. The loop reuses MinIO's fixed IP on every
+# Pin the MAC when config provides one. The loop reuses the store's fixed IP on every
 # recreate but Proxmox otherwise assigns a FRESH random MAC each time — so the
 # upstream L3 gateway keeps a now-dead IP->old-MAC ARP entry and blackholes the
 # path until that entry ages out (~16-20 min). Confirmed 2026-06-20 via the
@@ -82,9 +81,9 @@ create() {
         --data-urlencode "hostname=${HOSTNAME}"
         --data-urlencode "ostemplate=${TEMPLATE}"
         --data-urlencode "storage=${DATASTORE}"
-        --data-urlencode "rootfs=${DATASTORE}:8"
-        --data-urlencode "cores=1"
-        --data-urlencode "memory=512"
+        --data-urlencode "rootfs=${DATASTORE}:${STORE_DISK_GB}"
+        --data-urlencode "cores=${STORE_CORES}"
+        --data-urlencode "memory=${STORE_MEMORY_MB}"
         --data-urlencode "swap=512"
         --data-urlencode "unprivileged=1"
         --data-urlencode "features=nesting=1"
@@ -132,20 +131,20 @@ except Exception: print("")' 2>/dev/null || echo "")"
     return 1
 }
 wait_task "$NODE" "$UPID" || die "create task did not complete OK"
-log "MinIO LXC created and started."
+log "state store LXC created and started."
 
 # --- wait for SSH ------------------------------------------------------------
 # Layered readiness probe (WS2). A freshly created LXC's network path (observed
 # under the retired proxy setup) is INTERMITTENTLY LOSSY while it settles (SYN dropped early, then full SSH
 # KEX stalls while a 1-RTT banner grab can still squeak through). ROOT CAUSE
 # (CONFIRMED 2026-06-20, supersedes the earlier fwbr-settling guess): the loop
-# reuses MinIO's fixed IP but Proxmox assigns a fresh random MAC each recreate, so
+# reuses the store's fixed IP but Proxmox assigns a fresh random MAC each recreate, so
 # the L3 gateway keeps a dead IP->old-MAC ARP entry and blackholes the path until
 # that entry ages out (~16-20 min). Proven by the gateway's own ARP log showing the
 # entry move to the new MAC at the same second the path recovered. It is NOT local
 # fwbr settling (that is seconds, not minutes) and was wrongly attributed to it when
 # no upstream/node visibility was available. The fix is to pin a stable MAC
-# (services.minio.mac → hwaddr above) so the gateway's ARP entry stays valid. This
+# (the store's mac: setting → hwaddr above) so the gateway's ARP entry stays valid. This
 # probe remains as defense-in-depth: it must survive any residual lossy window
 # without false-readying and without dying mid-settle.
 #
@@ -161,7 +160,7 @@ log "MinIO LXC created and started."
 # Every failed poll logs WHICH layer is the blocker (TCP CONNECT vs full
 # handshake) so a future halt names what is lagging instead of dying blind.
 if [[ "$WAIT_SSH" == 1 ]]; then
-    SSH_USER="$(cfg services.minio.ansible_user)"; : "${SSH_USER:=root}"
+    SSH_USER="$STORE_USER"
     READY_NEED=3                                 # consecutive full SSH handshakes to declare ready
     PROBE_T0="$(date +%s)"
     DEADLINE=$(( PROBE_T0 + 1500 ))              # 25 min safety net (> observed ~19.5 min settle)

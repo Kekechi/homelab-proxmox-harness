@@ -30,6 +30,7 @@ instances:
         value_tls: "https://{fqdn}:8443"
     consumes:
       nexus_ca_url: {capability: ca.url, optional: true}
+      nexus_jwk_provisioner: {capability: ca.jwk_provisioner, optional: true}
 
 seam:
   - {path: /etc/nginx/conf.d, kind: include-dir, note: "nginx front-end fragments"}

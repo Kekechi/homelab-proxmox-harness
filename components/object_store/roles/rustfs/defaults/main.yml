@@ -1,0 +1,25 @@
+---
+# Update: bump version and checksum together, test in sandbox, then production.
+# Fixes land in new releases only — watch upstream's releases and security advisories.
+# Never below 1.1.0, the first release with fixes for every advisory published by 2026-12-21.
+rustfs_version: "1.1.0"
+rustfs_deb_filename: "rustfs-linux-x86_64-gnu-v{{ rustfs_version }}.deb"
+rustfs_download_url: "https://github.com/rustfs/rustfs/releases/download/{{ rustfs_version }}/{{ rustfs_deb_filename }}"
+rustfs_checksum: "a8a36ec76297b852d129b32558c61209c8beec77ec23e64d59c331b876471e02"  # SHA256SUMS of the release
+
+rustfs_port: 9000
+rustfs_data_dir: /data/rustfs  # the packaged unit's ReadWritePaths allows this path
+
+# TLS (via the step-ca JWK provisioner). rustfs_tls_enabled, rustfs_domain, rustfs_ca_url and
+# rustfs_jwk_provisioner come from config/<env>.yml via make configure. Do not hardcode here.
+rustfs_tls_enabled: false
+rustfs_domain: ""
+rustfs_ca_url: ""
+rustfs_tls_dir: /etc/rustfs/tls
+rustfs_tls_cert: "{{ rustfs_tls_dir }}/rustfs_cert.pem"  # file names are fixed by RustFS
+rustfs_tls_key: "{{ rustfs_tls_dir }}/rustfs_key.pem"
+rustfs_ca_root: /usr/local/share/ca-certificates/internal-root-ca.crt
+# Capped by the issuing CA's maxTLSCertDuration; the renewer renews at ~2/3 of the lifetime.
+rustfs_cert_duration: "24h"
+# Root-only provisioner password, so the renewer can re-enroll a fully expired cert.
+rustfs_prov_pass_persist: /etc/rustfs/provisioner-pass

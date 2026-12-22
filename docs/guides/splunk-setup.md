@@ -135,7 +135,7 @@ along with `splunk_domain` and `splunk_ca_url` — do not hardcode them in role 
 
 When enabled, the role:
 - Checks the issuing CA `/health` first; if unreachable it **skips TLS with a warning** (run the PKI playbook, then re-run the Splunk playbook to complete TLS)
-- Issues a short-lived EC P-256 cert for `splunk_domain` via the `step ca certificate` client using the JWK provisioner (`splunk_jwk_provisioner`, default `acme` — a provisioner name, not the ACME protocol), writing `cert.crt`/`cert.key` under `splunk_certs_dir` (`/opt/splunk/etc/auth/step-ca`)
+- Issues a short-lived EC P-256 cert for `splunk_domain` via the `step ca certificate` client using the JWK provisioner (`splunk_jwk_provisioner`, from the `ca.jwk_provisioner` capability), writing `cert.crt`/`cert.key` under `splunk_certs_dir` (`/opt/splunk/etc/auth/step-ca`)
 - Assembles `splunkd.pem` (key + cert) and sets `enableSplunkdSSL`, `serverCert`, `sslRootCAPath`, and `requireClientCert=false` in `server.conf`
 - Installs a `splunk-cert-renew.timer` (runs ~every 15 min, renews only when the cert needs it, then restarts `Splunkd`)
 

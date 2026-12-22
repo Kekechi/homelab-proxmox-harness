@@ -4,5 +4,7 @@ ENV         := sandbox
 TF_BUCKET   := tfstate-sandbox
 TF_VARFILE  := sandbox.tfvars
 TF_PLANFILE := sandbox.tfplan
+# Component that holds the Terraform state (provides s3.endpoint)
+STATE_STORE := object_store
 # Controller PKI staging, relative to the repo root (scripts/loop/run.sh reads it)
 CONTROLLER_PKI_DIR := .pki

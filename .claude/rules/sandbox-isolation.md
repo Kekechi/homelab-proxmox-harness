@@ -6,7 +6,7 @@ sandbox access and the production environment.
 ## Enforcement model
 
 The hard boundary is IAM, not tooling: the agent host carries only the sandbox-scoped
-Proxmox token and the sandbox MinIO key (see `iam-model.md`), so a production apply
+Proxmox token and the sandbox object store key (see `iam-model.md`), so a production apply
 fails at authentication — the production token is never present. There are no hook
 guards; everything below is a working agreement layered on that boundary, and the
 operator's pre-push review is the gate for anything leaving the machine.

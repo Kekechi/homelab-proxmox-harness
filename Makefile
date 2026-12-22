@@ -16,9 +16,9 @@ TF_PLANFILE ?= $(ENV).tfplan
 TF_DIR := terraform
 
 .PHONY: help configure init validate fmt lint plan apply destroy \
-        loop-teardown loop-minio loop-secrets \
+        loop-teardown loop-store loop-secrets \
         examples verify-all collect-all ansible-lint ansible-env ansible-check \
-        bootstrap-minio docs-gen
+        bootstrap-state docs-gen
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
@@ -73,9 +73,9 @@ init: ## Initialize Terraform backend for $(ENV) (use -reconfigure to switch env
 	fi
 	cd $(TF_DIR) && terraform init -reconfigure \
 		-backend-config="bucket=$(TF_BUCKET)" \
-		-backend-config="access_key=$$MINIO_ACCESS_KEY" \
-		-backend-config="secret_key=$$MINIO_SECRET_KEY" \
-		-backend-config="endpoints={s3=\"$$MINIO_ENDPOINT\"}" \
+		-backend-config="access_key=$$S3_ACCESS_KEY" \
+		-backend-config="secret_key=$$S3_SECRET_KEY" \
+		-backend-config="endpoints={s3=\"$$S3_ENDPOINT\"}" \
 		-backend-config="insecure=true"
 
 validate: ## terraform validate
@@ -106,6 +106,7 @@ apply: ## Terraform apply $(ENV).tfplan (plan file required)
 		echo "ERROR: No plan file at $(TF_DIR)/$(TF_PLANFILE). Run 'make plan' first."; exit 1; \
 	fi
 	cd $(TF_DIR) && terraform apply $(TF_PLANFILE)
+	@bash scripts/save-state-copy.sh $(ENV)
 
 destroy: configure ## Terraform destroy for $(ENV) via a destroy plan file (never run bare destroy)
 	cd $(TF_DIR) && terraform plan -destroy -var-file=$(TF_VARFILE) -out=$(TF_PLANFILE)
@@ -115,11 +116,11 @@ destroy: configure ## Terraform destroy for $(ENV) via a destroy plan file (neve
 # Verification loop (sandbox only) — destroy→rebuild harness
 # ---------------------------------------------------------------------------
 
-loop-teardown: ## API sweep: delete all sandbox-pool members incl. MinIO (sandbox only)
+loop-teardown: ## API sweep: delete all sandbox-pool members incl. the state store (sandbox only)
 	bash scripts/loop/teardown.sh $(ENV)
 
-loop-minio: ## Recreate the MinIO LXC via PVE API + cloud-init (sandbox only)
-	bash scripts/loop/recreate-minio.sh $(ENV)
+loop-store: ## Recreate the state store LXC via the Proxmox API (sandbox only)
+	bash scripts/loop/recreate-store.sh $(ENV)
 
 loop-secrets: ## Generate any missing loop secrets (passphrases/keys) into .envrc
 	bash scripts/loop/gen-secrets.sh $(ENV)
@@ -146,8 +147,9 @@ ansible-%: ## Deploy one component: make ansible-<component>  (e.g. ansible-pki)
 # Bootstrap (one-time)
 # ---------------------------------------------------------------------------
 
-bootstrap-minio: ## Bootstrap MinIO bucket and scoped IAM for $(ENV) (one-time per environment)
-	bash components/minio/bootstrap.sh $(ENV)
+bootstrap-state: ## Create the state bucket and its scoped key for $(ENV) (safe to re-run)
+	@test -n "$(STATE_STORE)" || { echo "ERROR: STATE_STORE not set. Run 'make configure ENV=$(ENV)' first."; exit 1; }
+	bash $$(ls -d components/$(STATE_STORE) components.local/$(STATE_STORE) 2>/dev/null | head -1)/bootstrap.sh $(ENV)
 
 # ---------------------------------------------------------------------------
 # Documentation

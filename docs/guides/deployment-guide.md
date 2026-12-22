@@ -20,13 +20,13 @@ Fill in `config/sandbox.yml`:
 | Field | What to set |
 |---|---|
 | `domain_name` | Internal domain (e.g. `lab.example.com`) |
-| `ssh.public_key` | SSH public key from `docs/guides/minio-setup.md` Step 0 |
+| `ssh.public_key` | SSH public key from `docs/guides/object-store-setup.md` Step 0 |
 | `infrastructure.proxmox.ip` | Proxmox API IP |
 | `infrastructure.nodes.*` | Node name → IP for each cluster node |
 | `infrastructure.networks.*` | Bridge name, subnet CIDR, gateway |
 | `infrastructure.storage.*` | Datastore IDs and LXC template file ID |
 | `terraform.pool_id` | Proxmox resource pool name |
-| `services.minio.*` | IP, port, hostname — set `tls: false` for now |
+| `services.object_store.*` | IP, port, hostname — set `tls: false` for now |
 | `services.pki.*` | IPs, CT/VM IDs, hostnames — `enabled: false` |
 | `services.dns.*` | IPs, CT IDs, hostnames — `enabled: false` |
 | `services.nexus.*` | IP, CT ID, hostname, FQDN — `enabled: false` |
@@ -49,36 +49,36 @@ Fill in secrets in `.envrc` — these are marked `CHANGE_ME` by the generator:
 
 ```
 PROXMOX_VE_API_TOKEN    # terraform@pve!claude-sandbox=<uuid>
-MINIO_ROOT_USER         # admin username you choose
-MINIO_ROOT_PASSWORD     # admin password you choose
+S3_ROOT_USER            # admin username you choose
+S3_ROOT_PASSWORD        # admin password, 16+ characters
 ```
 
-> `MINIO_ACCESS_KEY` and `MINIO_SECRET_KEY` are written into `.envrc` automatically
-> by `make bootstrap-minio` in Phase 1 — leave them as the `CHANGE_ME` placeholders here.
+> `S3_ACCESS_KEY` and `S3_SECRET_KEY` are written into `.envrc` automatically
+> by `make bootstrap-state` in Phase 1 — leave them as the `CHANGE_ME` placeholders here.
 > Phase-specific secrets (`NEXUS_ADMIN_PASSWORD`, `PDNS_*`, `STEP_CA_*`) can wait
 > until the relevant phase.
 
 ---
 
-## Phase 1 — MinIO + Terraform init
+## Phase 1 — Object store + Terraform init
 
-MinIO is not a Terraform resource — it is created manually and bootstrapped via Ansible.
+The object store is not a Terraform resource — it is created through the Proxmox API and set up by Ansible.
 It must be running before `make init` can initialize the Terraform state backend.
 
-Follow **all steps** in `docs/guides/minio-setup.md`:
+Follow **all steps** in `docs/guides/object-store-setup.md`:
 
 | Step | Action |
 |---|---|
 | Step 0 | Generate SSH keypair (already done if `ssh.public_key` is set) |
-| Step 1 | Create the MinIO LXC in Proxmox GUI, bootstrap SSH via `pct exec` |
-| Step 2 | Fetch MinIO checksum, run `make ansible-minio` |
-| Step 3 | Run `make bootstrap-minio` — it writes the scoped `MINIO_ACCESS_KEY` / `MINIO_SECRET_KEY` directly into `.envrc` (no manual copy) |
+| Step 1 | `make loop-store` creates the LXC |
+| Step 2 | Run `make ansible-object_store` |
+| Step 3 | Run `make bootstrap-state` — it writes the scoped `S3_ACCESS_KEY` / `S3_SECRET_KEY` directly into `.envrc` (no manual copy) |
 
 Then initialize Terraform and validate the empty plan:
 
 ```bash
 direnv allow          # reload .envrc with the new keys
-make verify-minio     # behavioral check: unit active, health/live + health/ready
+make verify-object_store  # behavioral check: unit active, readiness, access refusals
 make init
 make plan             # expect: 0 resources to add/change/destroy (all enables are false)
 ```
@@ -176,14 +176,14 @@ make plan       # will show dns_servers update on running LXCs (Nexus, dns-auth,
 make apply      # Terraform pushes new resolv.conf to all TF-managed LXCs
 ```
 
-MinIO is not Terraform-managed — update its resolver manually or via a targeted
-Ansible task before Phase 5 (required for MinIO TLS cert issuance to resolve
+The object store is not Terraform-managed — update its resolver manually or via a targeted
+Ansible task before Phase 5 (required for its TLS cert issuance to resolve
 `ca.<domain>`).
 
 **One-time: make sure the controller host resolves internal FQDNs.**
 Point the controller host's resolver at DNSdist (using whatever resolver
 mechanism you manage on that host) — required so `make init` can connect to
-MinIO by hostname in Phase 5.
+the object store by hostname in Phase 5.
 
 ---
 
@@ -223,7 +223,7 @@ make ansible-env    # distribute root CA cert to all managed hosts
 Verify:
 ```bash
 make verify-pki     # step-ca liveness, served /health validated against the
-                    # root CA cert, live provisioner list with ACME present
+                    # root CA cert, provisioner names, ACME directory URL
 # Or spot-check from any managed host:
 sandbox-ssh root@<issuing-ca-ip> "step ca health --ca-url https://ca.<domain> --root /etc/step-ca/certs/root_ca.crt"
 # expected: ok
@@ -233,10 +233,10 @@ sandbox-ssh root@<issuing-ca-ip> "step ca health --ca-url https://ca.<domain> --
 
 ## Phase 5 — TLS upgrade
 
-Enable TLS for MinIO and Nexus in `config/sandbox.yml`:
+Enable TLS for the object store and Nexus in `config/sandbox.yml`:
 ```yaml
 services:
-  minio:
+  object_store:
     tls: true
   nexus:
     tls: true
@@ -246,13 +246,17 @@ services:
 make configure
 ```
 
-> `MINIO_ENDPOINT` in `.envrc` is FQDN-based when `tls: true`. The controller
-> host resolves it via DNSdist (resolver switch done in Phase 3) — no IP SAN needed.
+> `S3_ENDPOINT` in `.envrc` is FQDN-based when `tls: true`. The controller
+> host must resolve it: via DNSdist (resolver switch done in Phase 3), or a hosts-file
+> entry on a controller that cannot use it. The cert covers the FQDN only — the issuing
+> CA's policy refuses IP SANs — so there is no fallback to the IP. Without resolution
+> `make init`, `make plan` and `make ansible-log_server` all fail.
 
 ```bash
-make ansible-minio    # issues TLS cert from Issuing CA, restarts MinIO on HTTPS
-make init             # re-initialize Terraform backend (MinIO endpoint now HTTPS)
-make ansible-nexus    # TLS pass: Issuing CA now reachable, issues Nexus cert, wires nginx
+make ansible-nexus    # first: every other play aborts until Nexus answers on its HTTPS address
+make ansible-object_store    # issues TLS cert from Issuing CA, restarts the store on HTTPS
+make ansible-log_server  # straight after the store: the collector drops logs until it has the HTTPS endpoint
+make init             # re-initialize Terraform backend (endpoint now HTTPS)
 make ansible-env      # rewrite APT sources on all managed hosts to the HTTPS Nexus proxy
                       # (the earlier `make configure` already switched nexus_apt_proxy in the
                       #  inventory from http://<ip>:8081 to https://<fqdn>:8443, driven by nexus.tls: true)

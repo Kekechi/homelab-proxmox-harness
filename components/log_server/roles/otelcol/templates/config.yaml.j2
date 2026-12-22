@@ -52,11 +52,12 @@ processors:
 exporters:
   awss3:
     s3uploader:
-      endpoint: "{{ otelcol_minio_endpoint }}"
-      s3_bucket: "{{ otelcol_minio_bucket }}"
+      endpoint: "{{ otelcol_s3_endpoint }}"
+      s3_bucket: "{{ otelcol_s3_bucket }}"
       s3_force_path_style: true
       s3_partition_format: "year=%Y/month=%m/day=%d/hour=%H/minute=%M"
       region: "us-east-1"
+      compression: gzip
 {% if otelcol_splunk_hec_enabled | default(false) %}
   splunk_hec:
     endpoint: "{{ otelcol_splunk_hec_url }}"

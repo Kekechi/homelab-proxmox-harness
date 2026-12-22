@@ -22,7 +22,7 @@ Each service layer depends only on what sits below it in the trust chain:
 ┌──────────────────▼───────────────────────────────────┐
 │  Compute                                              │
 │  Proxmox VE · Terraform (bpg/proxmox) · Ansible      │
-│  MinIO (S3 state) · sandbox + production isolation    │
+│  RustFS (S3 state) · sandbox + production isolation   │
 └──────────────────┬───────────────────────────────────┘
                    │ base trust for all services
 ┌──────────────────▼───────────────────────────────────┐
@@ -46,7 +46,7 @@ Each service layer depends only on what sits below it in the trust chain:
 ┌──────────────────▼───────────────────────────────────┐
 │  Observability                                        │
 │  OTel Collector Contrib gateway (all managed hosts)   │
-│  MinIO S3 archive  +  Splunk HEC exporter             │
+│  RustFS S3 archive  +  Splunk HEC exporter            │
 └──────────────────┬───────────────────────────────────┘
                    │ detection + AI analysis
 ┌──────────────────▼───────────────────────────────────┐
@@ -65,7 +65,7 @@ Each service layer depends only on what sits below it in the trust chain:
 - **Component architecture** — one `components/<name>/` directory owns each service vertically (manifest, Ansible playbook + roles, behavioral verify, state collector, config fragment); the core is generic and discovers components, so adding a service touches no central file. A gitignored `components.local/` overlay hosts private components through the same code path. Full design: [`docs/design/component-architecture.md`](docs/design/component-architecture.md)
 - **Terraform (bpg/proxmox v0.99+)** — a generic root module (`for_each` over a typed services map) built on three primitives: `proxmox-vm` (cloud-init), `proxmox-lxc` (unprivileged Debian containers), `proxmox-network` (Linux bridges)
 - **Ansible** — component-owned roles, idempotent and vendor-repo-sourced (not distro packages); shared baseline roles for trust and logging
-- **MinIO** — self-hosted S3 for Terraform remote state; per-environment buckets with scoped IAM keys
+- **RustFS** — self-hosted S3 for Terraform remote state; per-environment buckets with scoped IAM keys
 - **Centralized config** — `config/<env>.yml` is the single source of truth; component manifests define each service's schema; `make configure` generates tfvars, Ansible inventory, `ansible.cfg`, and `.envrc` from one file
 - **Two environments** — sandbox and production with physically separate credentials; production applies are blocked by design (the production token never exists on the agent host)
 
@@ -97,7 +97,7 @@ A service is enabled by its presence in config — phased rollout and clean tear
 
 - **otelcol-contrib** deployed as a central log gateway; receives syslog (RFC 5424, TCP) from all managed hosts on port 1514
 - Memory limiter + batch processor + resourcedetection processors
-- Dual export: MinIO S3 bucket (`otelcol-logs`, 365-day lifecycle) for long-term archive, Splunk HEC for real-time SIEM ingest
+- Dual export: S3 bucket (`otelcol-logs`, 180-day expiry) for long-term archive, Splunk HEC for real-time SIEM ingest
 - Log sources: DNS query logs (dns-collector), host auth events (rsyslog), Proxmox API audit logs, OPNsense firewall logs
 
 ### SIEM — Splunk Enterprise
@@ -136,7 +136,7 @@ The same engineering discipline applied to the infrastructure is applied to the 
 
 | Control | Mechanism | What it prevents |
 |---|---|---|
-| **IAM scoping** | Proxmox token ACL limited to `/pool/sandbox`; MinIO key scoped to `tfstate-sandbox` bucket; `privsep=1` blocks privilege escalation | Claude affecting production state or Proxmox IAM |
+| **IAM scoping** | Proxmox token ACL limited to `/pool/sandbox`; object store key scoped to `tfstate-sandbox` bucket; `privsep=1` blocks privilege escalation | Claude affecting production state or Proxmox IAM |
 | **Credential separation** | Production credentials never exist on the agent host | Production apply fails at authentication even if all other controls are bypassed |
 | **Network segmentation** | The controller host routes to sandbox segments only (operator-managed) | Claude reaching production infrastructure |
 | **Workflow controls** | Plan-file-gated applies, push denied to the agent, operator pre-push review | Unreviewed changes or history leaving the machine |
@@ -182,7 +182,7 @@ git clone <this-repo> && cd homelab-proxmox-harness
 cp config/sandbox.yml.example config/sandbox.yml
 # Edit config/sandbox.yml — Proxmox nodes, networks, service blocks, agent SSH facts
 make configure          # generates tfvars, inventory, ansible.cfg, .envrc
-# Fill in .envrc: Proxmox token, MinIO keys (see docs/proxmox-iam.md)
+# Fill in .envrc: Proxmox token, object store root password (see docs/proxmox-iam.md)
 direnv allow
 make init && make plan  # initialize state backend, plan infrastructure
 make apply              # apply plan file
@@ -216,7 +216,7 @@ Full walkthrough: [`docs/guides/deployment-guide.md`](docs/guides/deployment-gui
 | [`pki-setup.md`](docs/guides/pki-setup.md) | Two-tier CA initialization and cert lifecycle |
 | [`splunk-setup.md`](docs/guides/splunk-setup.md) | Splunk Enterprise and OTel wiring |
 | [`trust-root-ca.md`](docs/guides/trust-root-ca.md) | Installing internal root CA on workstations |
-| [`minio-setup.md`](docs/guides/minio-setup.md) | MinIO bootstrap and bucket IAM |
+| [`object-store-setup.md`](docs/guides/object-store-setup.md) | Object store bootstrap and bucket IAM |
 
 **Architecture docs:**
 
@@ -236,7 +236,7 @@ Active development priorities as of Summer 2026:
 
 3. **Splunk Hackathon** — Packaging the OTel → Splunk pipeline, AI Toolkit integration, and detection rule set as a reproducible reference architecture for the hackathon submission
 
-4. **Management VLAN** — Isolating DNS, PKI, MinIO, and management interfaces onto a dedicated segment with strict ingress/egress policy
+4. **Management VLAN** — Isolating DNS, PKI, object store, and management interfaces onto a dedicated segment with strict ingress/egress policy
 
 Further out: Keycloak (OIDC/SSO), GitLab (self-hosted CI/CD + GitOps), Prometheus + Grafana, Wazuh EDR, DNSSEC + RPZ threat intel blocklists. See [`docs/vision.md`](docs/vision.md).
 

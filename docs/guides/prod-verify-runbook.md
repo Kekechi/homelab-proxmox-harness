@@ -28,7 +28,7 @@ and the generated production inventory. This runbook refers to them generically.
 ## Prerequisite — confirm the deploy sequence completed
 
 The production deploy brings up log-server and Splunk on top of an already-
-deployed MinIO, PKI, DNS, and Nexus. Two steps in that sequence are easy to miss
+deployed the object store, PKI, DNS, and Nexus. Two steps in that sequence are easy to miss
 and will make verification fail in confusing ways if skipped — confirm them
 before you start verifying:
 
@@ -58,7 +58,7 @@ make verify-all ENV=production
 ```
 
 Runs every enabled component's Tier-1 verify in component manifest order
-(MinIO → PKI → Nexus → DNS → log server → Splunk) and aggregates to a single
+(object store → PKI → Nexus → DNS → log server → Splunk) and aggregates to a single
 hard exit: `0` = all green, `1` = any component failed. A component whose
 `services.<name>.enabled` is not true in `config/production.yml` is skipped as
 off-by-design; a component that is enabled but ships no `verify.sh` is reported
@@ -82,11 +82,11 @@ Each queries the running daemons and exits `0`/`1`. All honor `ENV=production`.
 
 | Target | What it checks |
 |---|---|
-| `make verify-pki` | step-ca issuing CA: liveness + served `/health` validated against the root CA cert + live provisioner list with ACME present. (The root CA is powered off by design and is not probed.) |
+| `make verify-pki` | step-ca issuing CA: liveness + served `/health` validated against the root CA cert + the configured JWK provisioner name + the ACME directory at `/acme/acme/directory`. (The root CA is powered off by design and is not probed.) |
 | `make verify-nexus` | Nexus: liveness + writable status + docker v2 + apt-proxy repo |
 | `make verify-dns` | The whole DNS component, three sub-checks: PowerDNS Auth+Recursor (API health + zone + `dig`), DNSdist (liveness + `:53` resolution + webserver API), dns-collector (liveness + dnstap receiver bound) |
-| `make verify-minio` | MinIO: liveness + `health/live` + `health/ready` |
-| `make verify-log_server` | otelcol log server: liveness + `health_check` + syslog receivers bound + awss3 (MinIO) sink wired |
+| `make verify-object_store` | Object store: liveness + readiness, only the S3 port open, unsigned and default logins refused, disk room |
+| `make verify-log_server` | otelcol log server: liveness + `health_check` + syslog receivers bound + a test log line reaches the bucket (takes up to 6 minutes) |
 
 Splunk currently has no Tier-1 `verify.sh`; when enabled, `verify-all` reports
 it as an explicit SKIP. Verify it through the deploy-sequence prerequisites

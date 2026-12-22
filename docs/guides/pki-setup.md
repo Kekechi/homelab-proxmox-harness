@@ -20,14 +20,19 @@ Root CA (VM, normally off)
   └── key: file-based today (HSM/PKCS#11 not currently wired in the roles)
 
 Issuing CA (LXC, always on)
-  └── ACME provisioner (named "acme") — automatic cert issuance + renewal for services
+  └── ACME provisioner ("acme") — external ACME clients
+  └── JWK provisioner ("jwk") — services in this repo, enrolling with a password
   └── binds :443 directly via setcap (no reverse proxy)
 ```
 
-> The Issuing CA is created with a single ACME provisioner (`step ca init --acme`).
-> There is no separate manual-issuance provisioner. The provisioner naming and the
-> authority's `*.<domain>` policy scope are under review (a separate design item) —
-> this guide documents what currently exists.
+> **Provisioner names.** `step ca init --provisioner jwk --acme` creates both. ACME clients
+> use `https://ca.<your-domain>/acme/acme/directory`. The JWK name comes from
+> `services.pki.issuing_ca.jwk_provisioner` (default `jwk`) and must never be `acme`: step
+> would then name the ACME provisioner `acme-1` and the directory URL would change. The role
+> refuses that value. A new name applies only to a newly initialized CA. See
+> `docs/design/acme-provisioner-naming.md`.
+>
+> The authority's `*.<domain>` policy scope is a separate open design item.
 
 DNS records (add to your internal DNS resolver after deployment):
 
@@ -48,7 +53,7 @@ DNS output hints after apply.
 Before starting, ensure the following are in place:
 
 - [ ] Proxmox node is accessible and the sandbox pool exists
-- [ ] MinIO is running and `tfstate-sandbox` bucket exists (see `docs/guides/minio-setup.md`)
+- [ ] The object store is running and `tfstate-sandbox` bucket exists (see `docs/guides/object-store-setup.md`)
 - [ ] Sandbox VLAN is trunked on the bridge and routed on your firewall
 - [ ] Sandbox hosts can reach each other within the VLAN (east-west traffic allowed)
 - [ ] `direnv allow` has been applied on the controller (agent) host
@@ -143,7 +148,7 @@ Fill in the new step-ca secrets in `.envrc`:
 # .envrc — fill in these three new entries (in addition to existing secrets)
 export STEP_CA_ROOT_PASSWORD="..."        # encrypts/decrypts the Root CA private key
 export STEP_CA_ISSUING_PASSWORD="..."     # encrypts the intermediate (Issuing CA) private key
-export STEP_CA_PROVISIONER_PASSWORD="..." # encrypts the ACME provisioner's JWK key
+export STEP_CA_PROVISIONER_PASSWORD="..." # encrypts the JWK provisioner's key
 
 direnv allow
 ```
@@ -172,7 +177,7 @@ Terraform apply in Step 4 — the issuing CA LXC clones from it.
 ## Step 4 — Terraform: Provision the VMs
 
 ```bash
-make init      # initialises with tfstate-sandbox bucket on MinIO
+make init      # initialises with tfstate-sandbox bucket
 make plan      # review the plan — expect: 2 resources to create (root-ca VM, issuing-ca LXC)
 make apply     # applies sandbox.tfplan
 ```
@@ -228,8 +233,8 @@ The playbook runs four plays over both hosts, in order:
    CA only; creates the `step` user and directory layout.
 3. **`step_ca_root`** (root CA host) — generates the root certificate and key, then
    fetches both to the controller staging dir `.pki/` at the repo root.
-4. **`step_ca_issuing`** (issuing CA host) — runs `step ca init --acme` using the staged
-   root key to sign the intermediate, applies the authority policy, sets
+4. **`step_ca_issuing`** (issuing CA host) — runs `step ca init --provisioner jwk --acme` using
+   the staged root key to sign the intermediate, applies the authority policy, sets
    `cap_net_bind_service` on the `step-ca` binary, and starts the service on `:443`. The
    staged root key is deleted from the controller and the issuing host after init.
 
@@ -251,7 +256,7 @@ From any host on the sandbox VLAN:
 curl https://ca.<your-domain>/health \
   --cacert .pki/root_ca.crt
 
-# List provisioners
+# List provisioners — expect "jwk" (type JWK) and "acme" (type ACME)
 step ca provisioner list \
   --ca-url https://ca.<your-domain> \
   --root .pki/root_ca.crt

@@ -10,7 +10,7 @@ model: opus
 
 - `terraform plan` or `terraform apply` fails with an error
 - Terraform state appears corrupted or out of sync
-- MinIO backend is unreachable or returns errors
+- State backend is unreachable or returns errors
 - VM/LXC created but not reachable (no IP, SSH timeout)
 - Proxmox API returns 403, 500, or timeout errors
 - `terraform validate` passes but plan/apply fails
@@ -51,20 +51,20 @@ curl -sk -H "Authorization: PVEAPIToken=$PROXMOX_VE_API_TOKEN" \
 
 ---
 
-### State Lock Stuck (MinIO)
+### State Lock Stuck
 
-**Symptoms:** `Error acquiring the state lock`, `Lock Info:`, `ConditionalCheckFailedException` or long hang at "Acquiring state lock..."
+**Symptoms:** `Error acquiring the state lock`, `Lock Info:`, `PreconditionFailed`
 
 **Diagnostic commands:**
 ```bash
 # Check if another terraform process is running
 ps aux | grep terraform
 
-# Check MinIO connectivity
-curl -s "$MINIO_ENDPOINT/minio/health/live"
+# Check the object store
+curl -s "$S3_ENDPOINT/health/ready"
 
 # List lock objects in the state bucket (read-only)
-aws --endpoint-url "$MINIO_ENDPOINT" s3 ls "s3://tfstate-sandbox/" --recursive 2>&1
+aws --endpoint-url "$S3_ENDPOINT" s3 ls "s3://tfstate-sandbox/" --recursive 2>&1
 ```
 
 **Root causes:**
@@ -72,26 +72,26 @@ aws --endpoint-url "$MINIO_ENDPOINT" s3 ls "s3://tfstate-sandbox/" --recursive 2
 |---|---|---|
 | Previous apply crashed mid-run | Lock info shows old timestamp | Operator runs `terraform force-unlock <ID>` |
 | Concurrent apply in progress | Lock info shows recent timestamp, PID exists | Wait for the other apply to finish |
-| MinIO unavailable | Connection refused or timeout | Check MinIO LXC status in Proxmox UI |
+| Object store unavailable | Connection refused or timeout | Check object store LXC status in Proxmox UI |
 
-**Important:** MinIO does NOT support DynamoDB state locking. The lock is advisory — concurrent applies can corrupt state. Always verify no other apply is running before asking the operator to force-unlock.
+**Important:** The lock is an object, `<key>.tflock`, next to the state. It blocks a second run until the first one finishes; a run that was killed leaves it behind. Always verify no other apply is running before asking the operator to force-unlock.
 
 **Escalate to operator:** Always. State lock operations require `terraform force-unlock`, which needs explicit operator approval.
 
 ---
 
-### Backend Connection Failure (MinIO Unreachable)
+### Backend Connection Failure (Object Store Unreachable)
 
 **Symptoms:** `Error configuring S3 Backend`, `RequestError: send request failed`, `dial tcp ... connect: connection refused`, or `no such host`.
 
 **Diagnostic commands:**
 ```bash
-# Test MinIO endpoint connectivity
-curl -sv "$MINIO_ENDPOINT/minio/health/live" 2>&1
-echo "MINIO_ENDPOINT=$MINIO_ENDPOINT"
+# Test endpoint connectivity
+curl -sv "$S3_ENDPOINT/health/ready" 2>&1
+echo "S3_ENDPOINT=$S3_ENDPOINT"
 
 # Test S3 API
-aws --endpoint-url "$MINIO_ENDPOINT" s3 ls 2>&1 | head -5
+aws --endpoint-url "$S3_ENDPOINT" s3 ls 2>&1 | head -5
 
 # Check if terraform has been initialized
 ls -la terraform/.terraform/
@@ -100,9 +100,9 @@ ls -la terraform/.terraform/
 **Root causes:**
 | Cause | Evidence | Resolution |
 |---|---|---|
-| MinIO LXC is down | `connection refused` | Operator starts MinIO LXC in Proxmox (or `make loop-minio` in sandbox) |
-| Wrong endpoint in `.envrc` | Endpoint doesn't match MinIO IP | Fix via `config/<env>.yml` + `make configure`, then `direnv allow` |
-| Credentials wrong | `InvalidAccessKeyId` or `SignatureDoesNotMatch` | Fix `MINIO_ACCESS_KEY`/`MINIO_SECRET_KEY` in `.envrc` |
+| object store LXC is down | `connection refused` | Operator starts object store LXC in Proxmox (or `make loop-store` in sandbox) |
+| Wrong endpoint in `.envrc` | Endpoint doesn't match store IP | Fix via `config/<env>.yml` + `make configure`, then `direnv allow` |
+| Credentials wrong | `InvalidAccessKeyId` or `SignatureDoesNotMatch` | Fix `S3_ACCESS_KEY`/`S3_SECRET_KEY` in `.envrc` |
 | Init never ran | No `.terraform/` directory | Run `make init` |
 
 ---

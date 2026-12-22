@@ -29,7 +29,8 @@ run "reachability (ping module)" \
 # 2. apt health — the cold-start signal. A failure here with a TLS/CA or
 #    Nexus-unreachable error is the WS1 breakage captured live.
 run "apt-get update (cold-start apt/TLS test)" \
-    ansible all -i inventory/ -b -m shell -a 'apt-get update 2>&1 | tail -n 25; echo "EXIT=${PIPESTATUS[0]}"'
+    ansible all -i inventory/ -b -m shell \
+    -a 'executable=/bin/bash apt-get update 2>&1 | tail -n 25; echo "EXIT=${PIPESTATUS[0]}"'
 
 # 3. CA trust store — is the homelab root actually installed + what is it.
 run "system CA trust (homelab root present?)" \
@@ -40,9 +41,6 @@ run "system CA trust (homelab root present?)" \
 # 4. Service units — what is actually up.
 run "service unit status" \
     ansible all -i inventory/ -b -m shell -a \
-    'systemctl is-system-running 2>/dev/null; \
-     for u in step-ca nexus pdns pdns-recursor dnsdist nginx minio; do \
-        printf "%-16s %s\n" "$u" "$(systemctl is-active "$u" 2>/dev/null || echo n/a)"; \
-     done'
+    'systemctl is-system-running; systemctl --failed --no-legend --plain'
 
 printf '\n\033[1;35m--- verify complete (evidence above) ---\033[0m\n' >&2
