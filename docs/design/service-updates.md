@@ -1,5 +1,9 @@
 # Design: Updating Running Services
 
+Status: built and verified in sandbox on 2026-12-22: in-place updates, repeat deploys, a full cold
+rebuild including the root CA, and a reboot of every host. Not yet seen: a completed Nexus
+telemetry upload. Production is not updated.
+
 ## Goal
 Update a service that is already running, without rebuilding it. Distribution and vendor apt
 packages already have a path (`make update`, see `../guides/updating-hosts.md`). This design
@@ -48,8 +52,13 @@ In-place comes first because a rebuild removes the old versions the test starts 
 ## Before production
 - Nexus must reach Sonatype's telemetry and download hosts. Check the firewall, and add a rule if needed.
 - Run `make upload-artifacts` against production before deploying the collectors there.
+- After Nexus is up, run `make ansible-pki` again. The CA hosts are built before Nexus and only
+  then switch their apt sources to it.
 
 ## Open Items (deferred, not forgotten)
+- Nexus accepts the telemetry acknowledgement and reports "Active", but had not sent a report yet.
+  Run `make verify-nexus` a day later and look for a last successful upload. The check's failure
+  path was not triggered either.
 - RustFS has no newer release, so its in-place update is untested. Decide its rollback at the next
   release: it holds the Terraform state, so decision 1 does not cover it.
 - The OpenTelemetry batch processor is deprecated upstream but still works. Move off it before it is removed.
