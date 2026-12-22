@@ -1,5 +1,8 @@
 # Design: Upstream Repo Requirements as Capabilities
 
+Status: built and verified in sandbox on 2026-12-22 by a full cold rebuild. Production still has
+the old repo names and config keys.
+
 ## Goal
 Component roles hardcode the names of the Nexus repos they install from. The required list
 is repeated in the core validator, the Nexus verify tasks and script, the config example and

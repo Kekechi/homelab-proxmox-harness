@@ -12,23 +12,27 @@ instances:
     config:
       required: [node, ip, ct_id]
       optional: [ansible_user, hostname, resources, fqdn, tls, network,
-                 apt_proxy_repos, raw_hosted_repos,
+                 extra_apt_repos, extra_artifact_repos,
                  dns_name, dns_ttl, dns_aliases, dns]
       defaults:
         hostname: nexus-server
         tls: false
-        apt_proxy_repos: []
-        raw_hosted_repos: []
+        # Only for repos nothing in this repository uses (e.g. hypervisor nodes that
+        # install through Nexus). A component declares its own repo in its manifest.
+        extra_apt_repos: []
+        extra_artifact_repos: []
     vars:
       nexus_tls_enabled: "{tls}"
       nexus_domain: "{fqdn}"
-      nexus_apt_proxy_repos: "{apt_proxy_repos}"
-      nexus_raw_hosted_repos: "{raw_hosted_repos}"
+      nexus_extra_apt_repos: "{extra_apt_repos}"
+      nexus_extra_artifact_repos: "{extra_artifact_repos}"
     provides:
       - capability: apt.source
         value: "http://{ip}:8081"
         value_tls: "https://{fqdn}:8443"
     consumes:
+      nexus_apt_repos: {capability: apt.repo, many: true, unique_by: name}
+      nexus_artifact_repos: {capability: artifact.repo, many: true, unique_by: name}
       nexus_ca_url: {capability: ca.url, optional: true}
       nexus_jwk_provisioner: {capability: ca.jwk_provisioner, optional: true}
 

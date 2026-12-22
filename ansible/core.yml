@@ -1,0 +1,47 @@
+# core.yml — what the shared roles in ansible/roles/ need, belonging to no component.
+#
+# Same keys and template engine as one instance in a component.yml. `vars:` and
+# `consumes:` land in the inventory's all.vars, so every role can read them.
+# config/<env>.yml may override a default under a top-level `core:` block, key by
+# key (e.g. core: {apt_repo_debian: {remote_url: <mirror>}}).
+
+config:
+  defaults:
+    # Upstream apt repos: {name, remote_url, distribution, flat}. The one definition
+    # of each — hosts use it directly or, once the caching proxy is up, by name.
+    apt_repo_debian:
+      name: apt-proxy-debian-trixie
+      remote_url: "http://deb.debian.org/debian"
+      distribution: trixie
+    apt_repo_debian_updates:
+      name: apt-proxy-debian-trixie-updates
+      remote_url: "http://deb.debian.org/debian"
+      distribution: trixie-updates
+    apt_repo_debian_security:
+      name: apt-proxy-debian-trixie-security
+      remote_url: "http://security.debian.org/debian-security"
+      distribution: trixie-security
+    apt_repo_smallstep:
+      name: apt-proxy-smallstep
+      remote_url: "https://packages.smallstep.com/stable/debian"
+      distribution: debs
+      flat: true
+
+vars:
+  apt_repo_debian: "{apt_repo_debian}"
+  apt_repo_debian_updates: "{apt_repo_debian_updates}"
+  apt_repo_debian_security: "{apt_repo_debian_security}"
+  apt_repo_smallstep: "{apt_repo_smallstep}"
+
+provides:
+  - {capability: apt.repo, value: "{apt_repo_debian}"}
+  - {capability: apt.repo, value: "{apt_repo_debian_updates}"}
+  - {capability: apt.repo, value: "{apt_repo_debian_security}"}
+  - {capability: apt.repo, value: "{apt_repo_smallstep}"}
+
+consumes:
+  # Base URL of the apt caching proxy; "" (falsy) when no provider — the common
+  # role then keeps upstream sources.
+  nexus_apt_proxy: {capability: apt.source, optional: true, default: ""}
+  # Auth-log syslog forwarding target; absent when no log server exists.
+  common_log_server_address: {capability: syslog.target, optional: true}

@@ -83,7 +83,7 @@ Each queries the running daemons and exits `0`/`1`. All honor `ENV=production`.
 | Target | What it checks |
 |---|---|
 | `make verify-pki` | step-ca issuing CA: liveness + served `/health` validated against the root CA cert + the configured JWK provisioner name + the ACME directory at `/acme/acme/directory`. (The root CA is powered off by design and is not probed.) |
-| `make verify-nexus` | Nexus: liveness + writable status + docker v2 + apt-proxy repo |
+| `make verify-nexus` | Nexus: liveness + writable status + docker v2 + every declared repo matches its spec (needs `NEXUS_ADMIN_PASSWORD`) |
 | `make verify-dns` | The whole DNS component, three sub-checks: PowerDNS Auth+Recursor (API health + zone + `dig`), DNSdist (liveness + `:53` resolution + webserver API), dns-collector (liveness + dnstap receiver bound) |
 | `make verify-object_store` | Object store: liveness + readiness, only the S3 port open, unsigned and default logins refused, disk room |
 | `make verify-log_server` | otelcol log server: liveness + `health_check` + syslog receivers bound + a test log line reaches the bucket (takes up to 6 minutes) |

@@ -1,5 +1,8 @@
 # Design: Nexus Repository Configuration — Data-Driven Repos + Proxmox Proxy
 
+_Status: superseded by `apt-repo-capability.md` (2026-12-22): components declare their own repos,
+and the names below have changed._
+
 ## Goal
 
 Replace the hardcoded per-repo task blocks in the Nexus bootstrap with a data-driven list

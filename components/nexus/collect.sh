@@ -42,6 +42,15 @@ else
     note "skipped — needs admin creds"
 fi
 
+section "declared vs live (repos nothing declares; declared raw repos with nothing uploaded)"
+if [[ -n "$P" ]]; then
+    REPOS="$(dirname "${BASH_SOURCE[0]}")/repos.py"
+    python3 "$REPOS" request "$INVENTORY_FILE" | rssh "$GROUP" 'curl -s -K -' 2>/dev/null \
+      | python3 "$REPOS" report "$INVENTORY_FILE" || note "declared-vs-live query failed"
+else
+    note "skipped — needs admin creds"
+fi
+
 section "roles (raw — id, name, privileges, nested roles)"
 if [[ -n "$P" ]]; then
     rssh "$GROUP" "curl -s -u 'admin:$P' $B/security/roles" 2>/dev/null || note "roles query failed"

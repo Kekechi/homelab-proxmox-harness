@@ -47,7 +47,7 @@ domain.
 ```
  config/<env>.yml (+.local.yml) ─┐  discover → load → validate (generic) → merge
  components/<n>/component.yml ───┼► (manifest defaults ⊕ env block) → context (+ pseudo-fields)
- core facts, CORE_CONSUMES ──────┘  → render vars: / provides: → resolve consumes: → emit
+ core facts, ansible/core.yml ───┘  → render vars: / provides: → resolve consumes: → emit
                                          │
                                          ├► terraform/<env>.tfvars
                                          ├► ansible/inventory/hosts.yml

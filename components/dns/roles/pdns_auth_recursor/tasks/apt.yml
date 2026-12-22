@@ -21,7 +21,7 @@
     group: root
     mode: "0644"
 
-- name: Add PowerDNS Auth 5.0 APT repository (direct)
+- name: Add PowerDNS Auth APT repository (upstream, or via the Nexus proxy once it is up)
   ansible.builtin.copy:
     dest: /etc/apt/sources.list.d/pdns-auth-50.sources
     owner: root
@@ -29,27 +29,13 @@
     mode: "0644"
     content: |
       Types: deb
-      URIs: https://repo.powerdns.com/debian
-      Suites: trixie-auth-50
+      URIs: {{ (nexus_apt_proxy ~ '/repository/' ~ pdns_auth_recursor_auth_apt_repo.name ~ '/')
+                if (common_nexus_reachable | default(false) | bool) else pdns_auth_recursor_auth_apt_repo.remote_url }}
+      Suites: {{ pdns_auth_recursor_auth_apt_repo.distribution }}
       Components: main
       Signed-By: /etc/apt/keyrings/pdns.asc
-  when: not (common_nexus_reachable | default(false) | bool)
 
-- name: Add PowerDNS Auth 5.0 APT repository (via Nexus proxy)
-  ansible.builtin.copy:
-    dest: /etc/apt/sources.list.d/pdns-auth-50.sources
-    owner: root
-    group: root
-    mode: "0644"
-    content: |
-      Types: deb
-      URIs: {{ nexus_apt_proxy }}/repository/apt-proxy-powerdns-auth-50/
-      Suites: trixie-auth-50
-      Components: main
-      Signed-By: /etc/apt/keyrings/pdns.asc
-  when: common_nexus_reachable | default(false) | bool
-
-- name: Add PowerDNS Recursor 5.4 APT repository (direct)
+- name: Add PowerDNS Recursor APT repository (upstream, or via the Nexus proxy once it is up)
   ansible.builtin.copy:
     dest: /etc/apt/sources.list.d/pdns-rec-54.sources
     owner: root
@@ -57,25 +43,11 @@
     mode: "0644"
     content: |
       Types: deb
-      URIs: https://repo.powerdns.com/debian
-      Suites: trixie-rec-54
+      URIs: {{ (nexus_apt_proxy ~ '/repository/' ~ pdns_auth_recursor_recursor_apt_repo.name ~ '/')
+                if (common_nexus_reachable | default(false) | bool) else pdns_auth_recursor_recursor_apt_repo.remote_url }}
+      Suites: {{ pdns_auth_recursor_recursor_apt_repo.distribution }}
       Components: main
       Signed-By: /etc/apt/keyrings/pdns.asc
-  when: not (common_nexus_reachable | default(false) | bool)
-
-- name: Add PowerDNS Recursor 5.4 APT repository (via Nexus proxy)
-  ansible.builtin.copy:
-    dest: /etc/apt/sources.list.d/pdns-rec-54.sources
-    owner: root
-    group: root
-    mode: "0644"
-    content: |
-      Types: deb
-      URIs: {{ nexus_apt_proxy }}/repository/apt-proxy-powerdns-rec-54/
-      Suites: trixie-rec-54
-      Components: main
-      Signed-By: /etc/apt/keyrings/pdns.asc
-  when: common_nexus_reachable | default(false) | bool
 
 - name: Write APT pin to prefer PowerDNS packages from vendor repo
   ansible.builtin.copy:

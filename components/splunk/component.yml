@@ -17,12 +17,16 @@ instances:
         hostname: splunk-server
         hec_port: 8088
         tls: false
+        artifact_repo:
+          name: raw-hosted-splunk
     vars:
       splunk_tls_enabled: "{tls}"
       splunk_domain: "{fqdn}"
+      splunk_artifact_repo: "{artifact_repo}"
     provides:
       - capability: splunk.hec
         value: "http://{ip}:{hec_port}"
+      - {capability: artifact.repo, value: "{artifact_repo}"}
     consumes:
       splunk_ca_url: {capability: ca.url, optional: true}
       splunk_jwk_provisioner: {capability: ca.jwk_provisioner, optional: true}

@@ -15,6 +15,11 @@ all:
       - {ip: "10.20.30.15", fqdn: "nexus.lab.example.com"}
       - {ip: "10.20.30.10", fqdn: "object-store.lab.example.com"}
       - {ip: "10.20.30.12", fqdn: "ca.lab.example.com"}
+    # own config
+    apt_repo_debian: {name: "apt-proxy-debian-trixie", remote_url: "http://deb.debian.org/debian", distribution: "trixie"}  # core.apt_repo_debian (manifest default)
+    apt_repo_debian_security: {name: "apt-proxy-debian-trixie-security", remote_url: "http://security.debian.org/debian-security", distribution: "trixie-security"}  # core.apt_repo_debian_security (manifest default)
+    apt_repo_debian_updates: {name: "apt-proxy-debian-trixie-updates", remote_url: "http://deb.debian.org/debian", distribution: "trixie-updates"}  # core.apt_repo_debian_updates (manifest default)
+    apt_repo_smallstep: {name: "apt-proxy-smallstep", remote_url: "https://packages.smallstep.com/stable/debian", distribution: "debs", flat: true}  # core.apt_repo_smallstep (manifest default)
     # consumed capabilities
     common_log_server_address: "10.20.30.16"  # syslog.target ← log_server
     nexus_apt_proxy: "http://10.20.30.15:8081"  # apt.source ← nexus
@@ -53,19 +58,24 @@ all:
     nexus:
       vars:
         # own config
-        nexus_apt_proxy_repos:  # services.nexus.apt_proxy_repos
-          - {name: "apt-proxy-trixie", remote_url: "http://deb.example.org/debian", distribution: "trixie"}
-          - {name: "apt-proxy-trixie-security", remote_url: "http://sec.example.org/debian-security", distribution: "trixie-security"}
-          - {name: "apt-proxy-trixie-updates", remote_url: "http://deb.example.org/debian", distribution: "trixie-updates"}
-          - {name: "apt-proxy-smallstep", remote_url: "https://pkg.example.org/stable/debian", distribution: "debs", flat: true}
-          - {name: "apt-proxy-powerdns-auth-50", remote_url: "https://repo.example.org/debian", distribution: "trixie-auth-50"}
-          - {name: "apt-proxy-powerdns-rec-54", remote_url: "https://repo.example.org/debian", distribution: "trixie-rec-54"}
-          - {name: "apt-proxy-dnsdist-21", remote_url: "https://repo.example.org/debian", distribution: "trixie-dnsdist-21"}
         nexus_domain: nexus.lab.example.com  # services.nexus.fqdn
-        nexus_raw_hosted_repos:  # services.nexus.raw_hosted_repos
-          - {name: "artifacts"}
+        nexus_extra_apt_repos:  # services.nexus.extra_apt_repos
+          - {name: "apt-proxy-extra-stable", remote_url: "https://pkg.example.org/debian", distribution: "stable"}
+        nexus_extra_artifact_repos:  # services.nexus.extra_artifact_repos
+          - {name: "raw-hosted-extra"}
         nexus_tls_enabled: false  # services.nexus.tls (manifest default)
         # consumed capabilities
+        nexus_apt_repos:  # apt.repo ← core, dns.auth, dns.dist
+          - {name: "apt-proxy-debian-trixie", remote_url: "http://deb.debian.org/debian", distribution: "trixie"}
+          - {name: "apt-proxy-debian-trixie-updates", remote_url: "http://deb.debian.org/debian", distribution: "trixie-updates"}
+          - {name: "apt-proxy-debian-trixie-security", remote_url: "http://security.debian.org/debian-security", distribution: "trixie-security"}
+          - {name: "apt-proxy-smallstep", remote_url: "https://packages.smallstep.com/stable/debian", distribution: "debs", flat: true}
+          - {name: "apt-proxy-powerdns-trixie-auth-50", remote_url: "https://repo.powerdns.com/debian", distribution: "trixie-auth-50"}
+          - {name: "apt-proxy-powerdns-trixie-rec-54", remote_url: "https://repo.powerdns.com/debian", distribution: "trixie-rec-54"}
+          - {name: "apt-proxy-powerdns-trixie-dnsdist-21", remote_url: "https://repo.powerdns.com/debian", distribution: "trixie-dnsdist-21"}
+        nexus_artifact_repos:  # artifact.repo ← dns.dist, log_server
+          - {name: "raw-hosted-dns-collector"}
+          - {name: "raw-hosted-otelcol-contrib"}
         nexus_ca_url: "https://ca.lab.example.com"  # ca.url ← pki.issuing_ca
         nexus_jwk_provisioner: "jwk"  # ca.jwk_provisioner ← pki.issuing_ca
       hosts:
@@ -74,6 +84,9 @@ all:
           ansible_user: root
     dns_auth:
       vars:
+        # own config
+        pdns_auth_recursor_auth_apt_repo: {name: "apt-proxy-powerdns-trixie-auth-50", remote_url: "https://repo.powerdns.com/debian", distribution: "trixie-auth-50"}  # services.dns.auth.apt_repo_auth (manifest default)
+        pdns_auth_recursor_recursor_apt_repo: {name: "apt-proxy-powerdns-trixie-rec-54", remote_url: "https://repo.powerdns.com/debian", distribution: "trixie-rec-54"}  # services.dns.auth.apt_repo_recursor (manifest default)
         # consumed capabilities
         dns_records:  # dns.record ← every enabled instance
           - {name: "auth", ip: "10.20.30.13", ttl: 3600}
@@ -89,6 +102,8 @@ all:
     dns_dist:
       vars:
         # own config
+        dns_collector_artifact_repo: {name: "raw-hosted-dns-collector"}  # services.dns.dist.artifact_repo_dns_collector (manifest default)
+        pdns_dnsdist_apt_repo: {name: "apt-proxy-powerdns-trixie-dnsdist-21", remote_url: "https://repo.powerdns.com/debian", distribution: "trixie-dnsdist-21"}  # services.dns.dist.apt_repo_dnsdist (manifest default)
         pdns_dnsdist_client_cidrs:  # services.dns.dist.client_cidrs
           - "10.20.10.0/24"
         pdns_dnsdist_network_cidr: 10.20.30.0/24  # infrastructure.networks.lab.cidr
@@ -102,6 +117,8 @@ all:
           ansible_user: root
     log_server:
       vars:
+        # own config
+        otelcol_artifact_repo: {name: "raw-hosted-otelcol-contrib"}  # services.log_server.artifact_repo (manifest default)
         # consumed capabilities
         otelcol_s3_endpoint: "https://object-store.lab.example.com:9000"  # s3.endpoint ← object_store
       hosts:

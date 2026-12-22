@@ -24,15 +24,14 @@ nexus_cert_duration: "24h"
 # Root-only file holding the JWK provisioner password, used by the renewer to
 # re-enroll a fully-expired cert (renew alone cannot recover past notAfter).
 nexus_prov_pass_persist: "/etc/nginx/certs/.provisioner-pass"
-nexus_apt_proxy_repos: []
-nexus_raw_hosted_repos: []
-# Repos other roles' apt sources point at: they must be configured (asserted in
-# tasks/validate.yml) and live after a deploy (asserted in tasks/verify.yml).
-nexus_required_apt_repos:
-  - apt-proxy-trixie
-  - apt-proxy-trixie-security
-  - apt-proxy-trixie-updates
-  - apt-proxy-smallstep
-  - apt-proxy-powerdns-auth-50
-  - apt-proxy-powerdns-rec-54
-  - apt-proxy-dnsdist-21
+# Repos to create. The first two come from the components that need them (apt.repo and
+# artifact.repo capabilities), the extra_ ones from this environment's config.
+# apt: {name, remote_url, distribution, flat (optional, false)}; artifact: {name}.
+nexus_apt_repos: []
+nexus_artifact_repos: []
+nexus_extra_apt_repos: []
+nexus_extra_artifact_repos: []
+nexus_all_apt_repos: "{{ nexus_apt_repos + nexus_extra_apt_repos }}"
+nexus_all_artifact_repos: "{{ nexus_artifact_repos + nexus_extra_artifact_repos }}"
+# Created by tasks/bootstrap.yml itself; nothing here consumes them.
+nexus_builtin_repos: [docker-hosted, docker-proxy, docker-group, terraform-proxy]

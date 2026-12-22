@@ -14,7 +14,6 @@ import sys
 # Public surface re-exported for the shim and the test harnesses.
 from .config import CHANGE_ME, REPO_ROOT, load_config
 from .capabilities import (
-    CORE_CONSUMES,
     build_providers,
     report_reconvergence,
     resolve_consumes,
@@ -26,6 +25,7 @@ from .discovery import (
     instance_config,
     instance_group,
     instance_tf_key,
+    load_core,
 )
 from .helpers import (
     _envrc_secret_vars,
@@ -50,7 +50,7 @@ from .emit.inventory import gen_inventory
 from .emit.tfvars import gen_tfvars
 
 __all__ = [
-    "CORE_CONSUMES",
+    "load_core",
     "build_providers",
     "report_reconvergence",
     "resolve_consumes",
@@ -122,7 +122,10 @@ def main():
     # Capability graph: snapshot the provider set; when it changed, print the
     # stale-consumer re-run list (re-convergence is computed, not tribal memory).
     components = discover_components()
-    report_reconvergence(cfg, components, build_providers(cfg, components))
+    core = load_core()
+    providers = build_providers(cfg, components, core)
+    resolve_consumes(cfg, components, providers, core)  # exits on a bad graph, before anything is written
+    report_reconvergence(cfg, components, providers)
 
     # 1. terraform/<env>.tfvars
     tfvars_path = os.path.join(REPO_ROOT, "terraform", f"{env}.tfvars")

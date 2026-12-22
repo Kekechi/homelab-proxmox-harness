@@ -30,7 +30,7 @@
 # not merely whether a proxy is configured: on a cold start nexus_apt_proxy is
 # set in group_vars but Nexus is not up yet. Default to the direct repo when
 # reachability is unknown (sandbox hosts have direct internet).
-- name: Add Smallstep APT repository (direct)
+- name: Add Smallstep APT repository (upstream, or via the Nexus proxy once it is up)
   ansible.builtin.copy:
     dest: /etc/apt/sources.list.d/smallstep.sources
     owner: root
@@ -38,25 +38,11 @@
     mode: "0644"
     content: |
       Types: deb
-      URIs: https://packages.smallstep.com/stable/debian
-      Suites: debs
+      URIs: {{ (nexus_apt_proxy ~ '/repository/' ~ apt_repo_smallstep.name ~ '/')
+                if (common_nexus_reachable | default(false) | bool) else apt_repo_smallstep.remote_url }}
+      Suites: {{ apt_repo_smallstep.distribution }}
       Components: main
       Signed-By: /etc/apt/keyrings/smallstep.asc
-  when: not (common_nexus_reachable | default(false) | bool)
-
-- name: Add Smallstep APT repository (via Nexus proxy)
-  ansible.builtin.copy:
-    dest: /etc/apt/sources.list.d/smallstep.sources
-    owner: root
-    group: root
-    mode: "0644"
-    content: |
-      Types: deb
-      URIs: {{ nexus_apt_proxy }}/repository/apt-proxy-smallstep/
-      Suites: debs
-      Components: main
-      Signed-By: /etc/apt/keyrings/smallstep.asc
-  when: common_nexus_reachable | default(false) | bool
 
 - name: Install step-cli on all PKI hosts
   ansible.builtin.apt:

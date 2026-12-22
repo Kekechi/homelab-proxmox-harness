@@ -55,6 +55,6 @@ otelcol_splunk_hec_token: ""
 # fall back to the upstream GitHub release when the raw repo is not seeded
 # (cold start / sandbox) so the deploy is self-sufficient.
 otelcol_deb_filename: "otelcol-contrib_{{ otelcol_version }}_linux_amd64.deb"
-otelcol_nexus_raw_url: "{{ nexus_apt_proxy }}/repository/otelcol-contrib/{{ otelcol_deb_filename }}"
+otelcol_nexus_raw_url: "{{ nexus_apt_proxy }}/repository/{{ otelcol_artifact_repo.name }}/{{ otelcol_deb_filename }}"
 otelcol_release_base: "https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download"
 otelcol_upstream_url: "{{ otelcol_release_base }}/v{{ otelcol_version }}/{{ otelcol_deb_filename }}"

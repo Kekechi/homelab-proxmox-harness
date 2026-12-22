@@ -117,7 +117,7 @@ make ansible-nexus        # install + configure Nexus CE; TLS disabled at this p
 ```
 
 Verify with `make verify-nexus` (liveness, writable status, docker v2 connector,
-apt-proxy repo). The Nexus UI is also reachable on port 8081 from the MGMT network.
+every declared repo). The Nexus UI is also reachable on port 8081 from the MGMT network.
 
 After verifying, tighten the firewall to block direct internet from the MGMT VLAN
 (Nexus becomes the APT proxy for subsequent phases).

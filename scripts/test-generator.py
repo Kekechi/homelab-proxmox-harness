@@ -125,16 +125,6 @@ BASE_NEXUS = {
     "ansible_user": "root",
     "hostname":     "nexus",
     "network":      "lab",
-    # the IaC-required repo set (the nexus role asserts it)
-    "apt_proxy_repos": [
-        {"name": "apt-proxy-trixie", "remote_url": "http://deb.example.org/debian", "distribution": "trixie"},
-        {"name": "apt-proxy-trixie-security", "remote_url": "http://sec.example.org/debian-security", "distribution": "trixie-security"},
-        {"name": "apt-proxy-trixie-updates", "remote_url": "http://deb.example.org/debian", "distribution": "trixie-updates"},
-        {"name": "apt-proxy-smallstep", "remote_url": "https://pkg.example.org/stable/debian", "distribution": "debs", "flat": True},
-        {"name": "apt-proxy-powerdns-auth-50", "remote_url": "https://repo.example.org/debian", "distribution": "trixie-auth-50"},
-        {"name": "apt-proxy-powerdns-rec-54", "remote_url": "https://repo.example.org/debian", "distribution": "trixie-rec-54"},
-        {"name": "apt-proxy-dnsdist-21", "remote_url": "https://repo.example.org/debian", "distribution": "trixie-dnsdist-21"},
-    ],
 }
 
 
@@ -557,8 +547,9 @@ class TestCapabilities(unittest.TestCase):
 
     def _resolved(self, cfg):
         components = gen.discover_components()
-        providers = gen.build_providers(cfg, components)
-        return gen.resolve_consumes(cfg, components, providers, gen.CORE_CONSUMES)[:2]
+        core = gen.load_core()
+        providers = gen.build_providers(cfg, components, core)
+        return gen.resolve_consumes(cfg, components, providers, core)[:2]
 
     def test_hard_consume_missing_provider_errors(self):
         """log_server enabled without a store (s3.endpoint) → validation error."""
@@ -724,6 +715,17 @@ class TestSelfConfigEngine(unittest.TestCase):
                     text = "\n".join(gen.yaml_var("v", value, 4, plain))
                     self.assertEqual(yaml.safe_load(text), {"v": value})
 
+    def test_map_default_merges_key_by_key(self):
+        comps = make_component({"w_repo": "{repo}"})
+        icfg = comps["widget"]["manifest"]["instances"]["a"]["config"]
+        icfg["defaults"]["repo"] = {"name": "r1", "url": "http://up", "tags": ["a", "b"]}
+        svc = {**self.BLK, "a": {**self.BLK["a"], "repo": {"url": "http://mirror", "tags": ["c"]}}}
+        ctx = gen.InstanceContext(make_cfg(services={"widget": svc}), comps["widget"], "a")
+        self.assertEqual(gen.render_vars(ctx)["w_repo"],
+                         {"name": "r1", "url": "http://mirror", "tags": ["c"]})
+        self.assertEqual(ctx.source("repo"), "services.widget.a.repo.{url,tags} over the manifest default")
+        self.assertEqual(icfg["defaults"]["repo"]["url"], "http://up")  # the manifest is not mutated
+
     def test_splunk_self_vars(self):
         """splunk is disabled in the golden fixture — cover its mapping here."""
         import yaml
@@ -731,7 +733,100 @@ class TestSelfConfigEngine(unittest.TestCase):
                "cloud_init_template_id": 9002, "fqdn": "splunk.example.com", "tls": True}
         inv = yaml.safe_load(gen.gen_inventory(make_cfg(services={"splunk": svc}), "sandbox"))
         self.assertEqual(inv["all"]["children"]["splunk"]["vars"],
-                         {"splunk_tls_enabled": True, "splunk_domain": "splunk.example.com"})
+                         {"splunk_tls_enabled": True, "splunk_domain": "splunk.example.com",
+                          "splunk_artifact_repo": {"name": "raw-hosted-splunk"}})
+
+
+class TestCoreManifest(unittest.TestCase):
+
+    def test_core_override_reaches_all_vars_and_providers(self):
+        import yaml
+        cfg = make_cfg()
+        cfg["core"] = {"apt_repo_debian": {"remote_url": "http://mirror.example.com/debian"}}
+        repo = yaml.safe_load(gen.gen_inventory(cfg, "sandbox"))["all"]["vars"]["apt_repo_debian"]
+        self.assertEqual(repo["remote_url"], "http://mirror.example.com/debian")
+        self.assertTrue(repo["name"])
+        provided = gen.build_providers(cfg, gen.discover_components(), gen.load_core())["apt.repo"]
+        self.assertIn(repo, [p["value"] for p in provided])
+
+    def test_unknown_core_key_rejected(self):
+        cfg = make_cfg()
+        cfg["core"] = {"apt_repo_debain": {}}
+        with self.assertRaises(SystemExit) as cm:
+            gen.validate_schema(cfg)
+        self.assertIn("core.apt_repo_debain (did you mean 'apt_repo_debian'?)", str(cm.exception.code))
+
+
+class TestUniqueBy(unittest.TestCase):
+    """many + unique_by: identical entries merge, differing ones are an error."""
+
+    CFG = make_cfg(services={"widget": TestSelfConfigEngine.BLK})
+    PROVS = [{"capability": "x.repo", "value": "{r1}"}, {"capability": "x.repo", "value": "{r2}"}]
+
+    def _comps(self, r1, r2):
+        config = {"required": ["node", "ip"], "defaults": {"r1": r1, "r2": r2}}
+        comps = make_component({}, config_a=config, provides_a=self.PROVS)
+        comps["widget"]["manifest"]["instances"]["b"].update(
+            consumes={"b_repos": {"capability": "x.repo", "many": True, "unique_by": "name"}},
+            provides=[{"capability": "x.repo", "value": "{a.r1}"}])
+        return comps
+
+    def _resolve(self, comps):
+        return gen.resolve_consumes(self.CFG, comps, gen.build_providers(self.CFG, comps))
+
+    def test_identical_merge_and_all_providers_are_named(self):
+        one, two = {"name": "one", "url": "u"}, {"name": "two", "url": "u"}
+        group_vars, _, sources = self._resolve(self._comps(one, two))
+        self.assertEqual(group_vars["widget_b"]["b_repos"], [one, two])
+        self.assertEqual(sources["widget_b"]["b_repos"], "x.repo ← widget.a, widget.b")
+
+    def test_conflict_names_both_sources(self):
+        comps = self._comps({"name": "one", "url": "u"}, {"name": "two", "url": "u"})
+        inst_b = comps["widget"]["manifest"]["instances"]["b"]
+        inst_b["config"]["defaults"] = {"mine": {"name": "one", "url": "other"}}
+        inst_b["provides"][0]["value"] = "{mine}"
+        with self.assertRaises(SystemExit) as cm:
+            self._resolve(comps)
+        for text in ("'one'", "widget.a", "widget.b", "other"):
+            self.assertIn(text, str(cm.exception.code))
+
+    def test_entry_without_the_key_exits(self):
+        with self.assertRaises(SystemExit):
+            self._resolve(self._comps({"url": "u"}, {"name": "two"}))
+
+
+class TestReconvergeReport(unittest.TestCase):
+
+    def _report(self, components, before, after):
+        """Stdout of the second of two runs, given the provider set of each."""
+        import contextlib, io, tempfile
+        caps = sys.modules["genconfig.capabilities"]
+        out, saved = io.StringIO(), caps._STATE_FILE
+        with tempfile.TemporaryDirectory() as tmp:
+            caps._STATE_FILE = os.path.join(tmp, "state.json")
+            try:
+                with contextlib.redirect_stdout(io.StringIO()):
+                    gen.report_reconvergence(make_cfg(), components, before)
+                with contextlib.redirect_stdout(out):
+                    gen.report_reconvergence(make_cfg(), components, after)
+            finally:
+                caps._STATE_FILE = saved
+        return out.getvalue()
+
+    @staticmethod
+    def _provs(value):
+        return {"ca.url": [{"component": "p", "instance": "p", "value": value}],
+                "dns.record": [{"component": "p", "instance": "p", "value": value}]}
+
+    def test_stale_components_in_deploy_order(self):
+        text = self._report(gen.discover_components(), self._provs("a"), self._provs("b"))
+        names = [l.split()[1] for l in text.splitlines() if "(consumes:" in l]
+        self.assertEqual(names, ["object_store", "nexus", "dns"])  # alphabetical would put dns first
+
+    def test_map_key_order_is_not_a_change(self):
+        text = self._report(gen.discover_components(),
+                            self._provs({"name": "x", "url": "u"}), self._provs({"url": "u", "name": "x"}))
+        self.assertEqual(text, "")
 
 
 class TestUnknownKeys(unittest.TestCase):

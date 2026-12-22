@@ -49,7 +49,7 @@
   block:
     - name: Download dns-collector tarball from Nexus raw repo
       ansible.builtin.get_url:
-        url: "{{ nexus_apt_proxy }}/repository/dns-collector/{{ dns_collector_tarball_filename }}"
+        url: "{{ nexus_apt_proxy }}/repository/{{ dns_collector_artifact_repo.name }}/{{ dns_collector_tarball_filename }}"
         dest: "/tmp/{{ dns_collector_tarball_filename }}"
         checksum: "{{ dns_collector_checksum }}"
         mode: "0600"

@@ -6,11 +6,11 @@ What a component's values MEAN is asserted by its own role, never here.
 import difflib
 import sys
 
-from .discovery import declared_fields
+from .discovery import CORE, declared_fields, load_core
 from .helpers import validate_cidr
 
 
-def _reject_unknown_keys(svcs: dict, components: dict) -> None:
+def _reject_unknown_keys(svcs: dict, components: dict, core_blk: dict | None = None) -> None:
     """Every services.<c> key must be declared by the manifest. An undeclared key
     is read by nothing, so a typo would otherwise just silently lose its value.
     Disabled components are checked too; all offenders are reported at once."""
@@ -25,6 +25,7 @@ def _reject_unknown_keys(svcs: dict, components: dict) -> None:
             close = difflib.get_close_matches(str(key), sorted(known), n=1)
             problems.append(f"{label}.{key}" + (f" (did you mean '{close[0]}'?)" if close else ""))
 
+    _check(core_blk, declared_fields(load_core()["manifest"]["instances"][CORE]), CORE)
     for name, svc in svcs.items():
         instances = components[name]["manifest"]["instances"]
         if len(instances) == 1:
@@ -37,7 +38,7 @@ def _reject_unknown_keys(svcs: dict, components: dict) -> None:
     if problems:
         sys.exit(
             "Config error: keys not declared by the component's manifest "
-            "(components/<name>/component.yml, config.required/optional/defaults):\n  - "
+            "(components/<name>/component.yml or ansible/core.yml, config.required/optional/defaults):\n  - "
             + "\n  - ".join(problems)
         )
 
@@ -188,4 +189,4 @@ def validate_schema(cfg: dict):
                 sys.exit(1)
 
     # Last: the checks above give more specific messages for known stale keys.
-    _reject_unknown_keys(svcs, components)
+    _reject_unknown_keys(svcs, components, cfg.get(CORE))

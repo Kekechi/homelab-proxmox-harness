@@ -1,27 +1,49 @@
 ---
-# validate.yml — what the repo lists from config/<env>.yml must mean to this role.
+# validate.yml — what the repo lists must mean to this role.
 # The generator passes them through unchecked (component semantics live here).
 
-- name: Assert repository lists are well-formed and complete
+- name: Assert repository lists are well-formed
   ansible.builtin.assert:
     that:
-      - nexus_apt_proxy_repos | reject('mapping') | length == 0
+      - nexus_all_apt_repos | reject('mapping') | length == 0
       - >-
-        nexus_apt_proxy_repos
+        nexus_all_apt_repos
         | selectattr('name', 'defined') | selectattr('name', 'string') | selectattr('name')
         | selectattr('remote_url', 'defined') | selectattr('remote_url', 'string') | selectattr('remote_url')
         | selectattr('distribution', 'defined') | selectattr('distribution', 'string') | selectattr('distribution')
-        | length == nexus_apt_proxy_repos | length
-      - nexus_apt_proxy_repos | selectattr('flat', 'defined') | rejectattr('flat', 'boolean') | length == 0
-      - nexus_required_apt_repos | difference(nexus_apt_proxy_repos | map(attribute='name')) | length == 0
-      - nexus_raw_hosted_repos | reject('mapping') | length == 0
+        | length == nexus_all_apt_repos | length
+      - nexus_all_apt_repos | selectattr('flat', 'defined') | rejectattr('flat', 'boolean') | length == 0
+      - nexus_all_artifact_repos | reject('mapping') | length == 0
       - >-
-        nexus_raw_hosted_repos
+        nexus_all_artifact_repos
         | selectattr('name', 'defined') | selectattr('name', 'string') | selectattr('name')
-        | length == nexus_raw_hosted_repos | length
+        | length == nexus_all_artifact_repos | length
     fail_msg: >-
-      services.nexus repository lists are invalid. Each apt_proxy_repos entry needs
-      name, remote_url and distribution (strings), and flat, if set, must be true or
-      false. Each raw_hosted_repos entry needs a name. Required apt_proxy_repos that
-      are missing: {{ nexus_required_apt_repos
-      | difference(nexus_apt_proxy_repos | map(attribute='name', default='')) | sort | join(', ') | default('none', true) }}.
+      A Nexus repository entry is invalid. Each apt repo (services.nexus.extra_apt_repos,
+      or a component's apt.repo) needs name, remote_url and distribution (strings), and
+      flat, if set, must be true or false. Each artifact repo needs a name.
+
+- name: Assert repository entries carry no unknown keys
+  ansible.builtin.assert:
+    that: nexus_repo_unknown_keys | length == 0
+    fail_msg: >-
+      Unknown keys in a Nexus repository entry: {{ nexus_repo_unknown_keys | join(', ') }}.
+      An apt repo takes name, remote_url, distribution and flat; an artifact repo takes name.
+      A mistyped key in a config override lands here instead of being ignored.
+  vars:
+    nexus_repo_unknown_keys: >-
+      {{ ((nexus_all_apt_repos | map('list') | flatten | difference(['name', 'remote_url', 'distribution', 'flat']))
+          + (nexus_all_artifact_repos | map('list') | flatten | difference(['name']))) | unique | sort }}
+
+- name: Assert no repository name is used twice
+  ansible.builtin.assert:
+    that: nexus_repo_duplicates | length == 0
+    fail_msg: >-
+      Repository names used more than once: {{ nexus_repo_duplicates | join(', ') }}.
+      The extra_ lists under services.nexus are only for repos that no component declares:
+      remove the entry there, or rename it.
+  vars:
+    nexus_repo_names: "{{ (nexus_all_apt_repos + nexus_all_artifact_repos) | map(attribute='name') | list + nexus_builtin_repos }}"
+    nexus_repo_duplicates: >-
+      {{ nexus_repo_names | community.general.counter | dict2items
+         | selectattr('value', 'gt', 1) | map(attribute='key') | sort }}

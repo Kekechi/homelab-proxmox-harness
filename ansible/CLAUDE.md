@@ -9,6 +9,8 @@ this directory holds only the SHARED core. The inventory and ansible.cfg are
 
 ```
 ansible.cfg              GENERATED — agent-host facts from config agent: section
+core.yml                 what the shared roles need (base apt repo specs, consumed
+                         capabilities) — same keys as a component manifest → all.vars
 inventory/
   hosts.yml              GENERATED — enabled components only; DO NOT EDIT
   group_vars/
@@ -51,8 +53,11 @@ prohibited — it is overwritten on the next run.
 whether one is configured:
 
 - A shared, un-prefixed `nexus_apt_proxy` (base URL) is emitted into `all.vars`
-  by the generator. Roles build per-repo URLs from it
-  (`{{ nexus_apt_proxy }}/repository/<repo>/`).
+  by the generator. Roles build per-repo URLs from it and the repo's spec
+  (`{{ nexus_apt_proxy }}/repository/{{ <spec>.name }}/`), and use the same spec's
+  `remote_url` when the proxy is not up. Never write a repo name or upstream URL in a
+  role: the spec lives in the component's manifest, or `core.yml` for the shared roles
+  (`components/CLAUDE.md`, "Upstream repos").
 - `common` probes the proxy's status endpoint with retries. If reachable it
   deploys proxied DEB822 sources + read-only credentials (looked up from the
   environment) and removes upstream/default sources; if unreachable it falls

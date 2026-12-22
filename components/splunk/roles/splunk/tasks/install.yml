@@ -7,7 +7,7 @@
 
 - name: Download Splunk Enterprise DEB from Nexus
   ansible.builtin.get_url:
-    url: "{{ nexus_apt_proxy }}/repository/splunk/{{ splunk_deb_filename }}"
+    url: "{{ nexus_apt_proxy }}/repository/{{ splunk_artifact_repo.name }}/{{ splunk_deb_filename }}"
     dest: "/tmp/{{ splunk_deb_filename }}"
     checksum: "{{ splunk_deb_checksum }}"
     mode: "0644"

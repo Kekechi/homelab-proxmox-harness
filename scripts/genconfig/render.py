@@ -24,7 +24,7 @@ import sys
 
 import yaml
 
-from .discovery import declared_fields, env_block, instance_config
+from .discovery import CORE, declared_fields, env_block, instance_config
 from .helpers import _strip_prefix, resolve_network
 
 _WHOLE_REF = re.compile(r"^\{([^{}]+)\}$")
@@ -106,7 +106,7 @@ class InstanceContext:
         head, dot, rest = ref.partition(".")
         if dot:
             return InstanceContext(self.cfg, self.comp, head).source(rest)
-        path = f"services.{self.name}"
+        path = CORE if self.comp["source"] == CORE else f"services.{self.name}"
         if len(self.instances) > 1:
             path += f".{self.instance}"
         if ref == "domain":
@@ -119,7 +119,12 @@ class InstanceContext:
         if ref == "host":
             return f"{path}.{'fqdn' if self.blk.get('tls') and self.blk.get('fqdn') else 'ip'}"
         field = "ip" if ref == "ip_cidr" else ref
-        return f"{path}.{field}" + ("" if field in self.env_blk else " (manifest default)")
+        if field not in self.env_blk:
+            return f"{path}.{field} (manifest default)"
+        env, icfg = self.env_blk[field], self.instances[self.instance].get("config") or {}
+        if isinstance(env, dict) and isinstance((icfg.get("defaults") or {}).get(field), dict):
+            return f"{path}.{field}.{{{','.join(env)}}} over the manifest default"
+        return f"{path}.{field}"
 
     def render(self, template):
         """Render one manifest template (see module docstring)."""

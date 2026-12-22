@@ -12,9 +12,14 @@ instances:
                  dns_name, dns_ttl, dns_aliases, dns]
       defaults:
         hostname: log-server
+        artifact_repo:
+          name: raw-hosted-otelcol-contrib
+    vars:
+      otelcol_artifact_repo: "{artifact_repo}"
     provides:
       - capability: syslog.target
         value: "{ip}"
+      - {capability: artifact.repo, value: "{artifact_repo}"}
     consumes:
       otelcol_s3_endpoint: {capability: s3.endpoint} # hard — the primary log sink
       otelcol_splunk_hec_url:

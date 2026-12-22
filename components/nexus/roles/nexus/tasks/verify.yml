@@ -33,4 +33,36 @@
     that:
       - nexus_all_repos.json | selectattr('name', 'equalto', item) | list | length == 1
     fail_msg: "Expected repository '{{ item }}' not found in Nexus"
-  loop: "{{ nexus_required_apt_repos + ['docker-hosted', 'docker-proxy', 'docker-group', 'terraform-proxy'] }}"
+  loop: "{{ (nexus_all_apt_repos + nexus_all_artifact_repos) | map(attribute='name') | list + nexus_builtin_repos }}"
+
+- name: Read live APT repo settings
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ nexus_http_port }}/service/rest/v1/repositories/apt/proxy/{{ item.name }}"
+    method: GET
+    user: admin
+    password: "{{ lookup('env', 'NEXUS_ADMIN_PASSWORD') }}"
+    force_basic_auth: true
+    status_code: [200]
+    timeout: 30
+  loop: "{{ nexus_all_apt_repos }}"
+  loop_control:
+    label: "{{ item.name }}"
+  register: nexus_live_apt
+  no_log: true
+
+- name: Assert live APT repo settings match their spec
+  ansible.builtin.assert:
+    that:
+      - nexus_live_repo.proxy.remoteUrl == item.remote_url
+      - nexus_live_repo.apt.distribution == item.distribution
+      - nexus_live_repo.apt.flat | bool == item.flat | default(false)
+    fail_msg: >-
+      Nexus repo {{ item.name }} should be {{ item.remote_url }} ({{ item.distribution }}) but is
+      {{ nexus_live_repo.proxy.remoteUrl }} ({{ nexus_live_repo.apt.distribution }})
+    quiet: true
+  vars:
+    nexus_live_repo: "{{ nexus_live_apt.results[nexus_index].json }}"
+  loop: "{{ nexus_all_apt_repos }}"
+  loop_control:
+    index_var: nexus_index
+    label: "{{ item.name }}"
