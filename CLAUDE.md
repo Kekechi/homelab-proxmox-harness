@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Purpose
 
-Homelab Proxmox Private Cloud managed with Terraform (`bpg/proxmox` v0.99.0+) and Ansible.
+Homelab Proxmox Private Cloud managed with Terraform (`bpg/proxmox` v0.127.0+) and Ansible.
 State backend: RustFS (self-hosted S3, LXC on Proxmox; component `object_store`) with a GitLab HTTP migration path.
 The agent runs on a dedicated controller host; agent-host connection facts live in the config's `agent:` section.
 
