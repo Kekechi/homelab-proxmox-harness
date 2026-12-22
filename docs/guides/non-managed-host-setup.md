@@ -222,19 +222,19 @@ Create `/etc/apt/sources.list.d/debian-nexus.sources`:
 
 ```
 Types: deb
-URIs: <nexus-apt-proxy-url>/repository/apt-proxy-trixie/
+URIs: <nexus-apt-proxy-url>/repository/apt-proxy-debian-trixie/
 Suites: trixie
 Components: main contrib non-free non-free-firmware
 Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
 
 Types: deb
-URIs: <nexus-apt-proxy-url>/repository/apt-proxy-trixie-updates/
+URIs: <nexus-apt-proxy-url>/repository/apt-proxy-debian-trixie-updates/
 Suites: trixie-updates
 Components: main contrib non-free non-free-firmware
 Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
 
 Types: deb
-URIs: <nexus-apt-proxy-url>/repository/apt-proxy-trixie-security/
+URIs: <nexus-apt-proxy-url>/repository/apt-proxy-debian-trixie-security/
 Suites: trixie-security
 Components: main contrib non-free non-free-firmware
 Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
@@ -248,18 +248,19 @@ rm -f /etc/apt/sources.list /etc/apt/sources.list.d/debian.sources
 
 ### Additional sources for PVE nodes
 
-PVE 9 nodes need the Proxmox package repositories. Append to the same file or create a
+PVE 9 nodes need the Proxmox package repositories. No component uses them, so they exist only
+if `services.nexus.extra_apt_repos` lists them (see `config/<env>.yml.example`). Append to the same file or create a
 separate `/etc/apt/sources.list.d/proxmox-nexus.sources`:
 
 ```
 Types: deb
-URIs: <nexus-apt-proxy-url>/repository/apt-proxy-proxmox-pve/
+URIs: <nexus-apt-proxy-url>/repository/apt-proxy-proxmox-pve-trixie/
 Suites: trixie
 Components: pve-no-subscription
 Signed-By: /etc/apt/keyrings/proxmox-release-trixie.gpg
 
 Types: deb
-URIs: <nexus-apt-proxy-url>/repository/apt-proxy-proxmox-ceph-squid/
+URIs: <nexus-apt-proxy-url>/repository/apt-proxy-proxmox-ceph-squid-trixie/
 Suites: trixie
 Components: main
 Signed-By: /etc/apt/keyrings/proxmox-release-trixie.gpg

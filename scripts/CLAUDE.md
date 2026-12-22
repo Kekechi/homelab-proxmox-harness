@@ -16,7 +16,8 @@ task (full routing table: `scripts/genconfig/CLAUDE.md`):
 |---|---|---|
 | Change a `terraform/<env>.tfvars` value | `genconfig/emit/tfvars.py` (`gen_tfvars`) | tfvars |
 | Change a component's group vars | its `component.yml` (`vars:` / `consumes:`), rendered by `genconfig/render.py` | inventory/hosts.yml |
-| Change inventory layout / core `all.vars` | `genconfig/emit/inventory.py` (`gen_inventory`) | inventory/hosts.yml |
+| Change what the shared roles get (`all.vars`) | `ansible/core.yml` | inventory/hosts.yml |
+| Change inventory layout / core facts | `genconfig/emit/inventory.py` (`gen_inventory`) | inventory/hosts.yml |
 | Change a non-secret `.envrc` line | `genconfig/emit/envrc.py` (`gen_envrc`); smart-merge in `helpers.atomic_write` | .envrc |
 | Change `.env.mk` (ENV/bucket) | `genconfig/emit/env_mk.py` (`gen_env_mk`) | .env.mk |
 | Add a validation rule | `genconfig/validation.py` (`validate_schema`, generic checks only — value semantics are role asserts) | — |

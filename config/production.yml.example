@@ -59,6 +59,11 @@ terraform:
   clone_template_id: 0
   state_bucket: tfstate-production         # Separate state bucket from sandbox
 
+# Optional: override a default of ansible/core.yml, naming only the keys that differ.
+# core:
+#   apt_repo_debian:
+#     remote_url: "http://mirror.example.com/debian"
+
 # Services deployed to the homelab — one block per component. Each block's
 # shape is declared by components/<name>/component.yml; `make configure`
 # derives the Ansible inventory group and endpoint wiring from it.

@@ -81,7 +81,7 @@ linter requires vars to carry the role's name). Don't use playbook-adjacent
 
 - `provides`: what this instance offers (value templates, same engine as `vars:`;
   `value_tls` is used instead when the instance has `tls: true`).
-- `consumes`: `var_name → {capability, optional?, many?, priority?, also_set?}`.
+- `consumes`: `var_name → {capability, optional?, many?, unique_by?, priority?, also_set?}`.
   Resolved values land in the instance's inventory group vars. Optional +
   unresolved ⇒ the var DOES NOT EXIST (roles gate on defaults / `is defined`).
 - Every enabled instance with an `ip` implicitly provides `dns.record`
@@ -90,9 +90,38 @@ linter requires vars to carry the role's name). Don't use playbook-adjacent
   carry hand edits); pass `-e dns_records_prune=true` to reconcile by deletion
   — the sandbox rebuild loop does, and private-component teardown should.
 - Current capability set: `s3.endpoint`, `ca.url`, `ca.jwk_provisioner`, `apt.source`,
-  `syslog.target`, `splunk.hec`, `dns.resolver`, `dns.record`.
+  `apt.repo`, `artifact.repo`, `syslog.target`, `splunk.hec`, `dns.resolver`, `dns.record`.
 - When a provider set changes, `make configure` prints the stale-consumer
-  re-run list (re-convergence is computed, not tribal memory).
+  re-run list, in the order to run it (re-convergence is computed, not tribal memory).
+
+## Upstream repos — declare what you install from
+
+The component that needs a repo owns its spec; Nexus creates whatever is declared.
+Design: `docs/design/apt-repo-capability.md`.
+
+```yaml
+      defaults:
+        apt_repo:                      # {name, remote_url, distribution, flat (default false)}
+          name: apt-proxy-<source>-<distribution>
+          remote_url: "https://..."
+          distribution: <suite>
+        artifact_repo: {name: raw-hosted-<source>}   # the operator uploads its files
+    vars:
+      <role>_apt_repo: "{apt_repo}"    # the role needs url + suite (direct) and name (via Nexus)
+    provides:
+      - {capability: apt.repo, value: "{apt_repo}"}
+      - {capability: artifact.repo, value: "{artifact_repo}"}
+```
+
+- Name: `<format>-<type>-<source>[-<distribution>]`. With the distribution in the name, a
+  version bump creates a new repo instead of changing a live one.
+- Two components may declare the same repo if the specs are identical. A differing spec
+  under one name fails `make configure`.
+- Env config overrides are for environment facts such as a mirror's `remote_url`; set only
+  that key. Don't pin a version there: the spec and the role are versioned together.
+- After adding one, run Nexus before the component. Repos for hosts outside Ansible go in
+  `services.nexus.extra_apt_repos` / `extra_artifact_repos`.
+- Debian and Smallstep repos already exist: `apt_repo_*` in `all.vars` (`ansible/core.yml`).
 
 ## Behavioral extension (three rules)
 

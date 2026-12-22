@@ -28,6 +28,7 @@ The fallback is **not** an error handler — it is the **required happy path** f
 | Firewall (existing) | `deployment-guide.md:121` | open during bootstrap, tightened after Nexus — moves in lockstep with the switch |
 
 ## Open Items (deferred, not forgotten)
+- **Scope B, extended** — the same pre-flight could cover "Nexus is up but the repo is missing". Today a missing apt repo fails the play at `apt update`; a missing or empty raw repo fails the fetch in `fail` mode with a message that blames Nexus, and in `upstream` mode silently uses the upstream. See `apt-repo-capability.md`.
 - **Scope B** — an optional single pre-flight "Nexus down" message covering the vendor apt repos in `fail` mode. Only improves a day-2-outage message; revisit if that ergonomics matters.
 - **Default location** — `group_vars/all` vs a `common` role default — an implementation choice for the planner.
 - **Prod cold-start bootstrap mechanics** — how the very first prod host installs base packages (covered by the firewall-open window per the operator); out of scope for this policy.

@@ -34,6 +34,9 @@ manifest), never component-name reaches.
       `required`/`optional`/`defaults`; secrets declared under `env:` (values in `.envrc`, never defaults)
 - [ ] Cross-component values flow through `consumes`/`provides` capabilities, not
       hardcoded names or IPs of other components
+- [ ] A repo a role installs from is declared in its component's manifest (`apt.repo` /
+      `artifact.repo`), named `<format>-<type>-<source>[-<distribution>]`; no repo name or
+      upstream repo URL written in a role
 - [ ] Component has `verify.sh` (Tier-1 behavioral check of the live daemon) and its
       example fragment matches the manifest's schema
 - [ ] Golden baselines updated (not hand-tweaked) if generator output changed —

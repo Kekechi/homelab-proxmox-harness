@@ -124,6 +124,9 @@ property — the state backend stops being an if-ladder special case.
 Dependencies are keyed by **capability contracts, never component names** — a consumer
 cannot know whether its provider is public or private, one or many:
 
+- **`provides` means "I originate this value", not "I serve this service".** A component
+  provides its own DNS record, and the spec of an upstream repo it installs from, although
+  other components do the serving (`apt-repo-capability.md`).
 - **Hard consume**: provider absent/disabled while consumer enabled ⇒ validation error at
   `make configure`.
 - **Optional consume** (`optional: true`): provider enabled → value injected into the
