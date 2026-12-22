@@ -29,25 +29,21 @@ else
     fail "docker registry v2 connector not serving (HTTP ${dcode:-<empty>})"
 fi
 
-# 4. Behavioral — the critical APT-proxy repo for the OS base is live in the
-#    running repository list (apt-via-Nexus is the cold-start contract; a missing
-#    repo here is exactly what bricks fresh deploys). Uses admin creds from env
-#    if present; otherwise checks the public repo-browse path.
-repos="$(NEXUS_ADMIN_PASSWORD="${NEXUS_ADMIN_PASSWORD:-}" rssh "$GROUP" \
-  'P="'"${NEXUS_ADMIN_PASSWORD:-}"'"; \
-   if [ -n "$P" ]; then \
-     curl -s -u "admin:$P" http://127.0.0.1:8081/service/rest/v1/repositories; \
-   else \
-     curl -s http://127.0.0.1:8081/service/rest/repository/browse/; \
-   fi' 2>/dev/null)"
-if [[ "$repos" == *"apt-proxy-trixie"* ]]; then
-    pass "apt-proxy-trixie repo present in live repository list"
+# 4. Behavioral — every repo the inventory asks for (declared by a component, or an
+#    extra from config) exists, and the live apt settings match its spec. A missing or
+#    wrong repo here is exactly what bricks fresh deploys. Settings need the admin login.
+if [[ -z "${NEXUS_ADMIN_PASSWORD:-}" ]]; then
+    skip "repository settings: NEXUS_ADMIN_PASSWORD not in env"
 else
-    if [[ -z "${NEXUS_ADMIN_PASSWORD:-}" ]]; then
-        skip "repo-list assertion: NEXUS_ADMIN_PASSWORD not in env and browse path empty"
-    else
-        fail "apt-proxy-trixie repo NOT in live repository list"
-    fi
+    REPOS="$(dirname "${BASH_SOURCE[0]}")/repos.py"
+    checked=0
+    while read -r verdict text; do
+        checked=1
+        case "$verdict" in PASS) pass "$text" ;; *) fail "$text" ;; esac
+    done < <(python3 "$REPOS" request "$INVENTORY_FILE" \
+        | rssh "$GROUP" 'curl -s -K -' 2>/dev/null \
+        | python3 "$REPOS" verify "$INVENTORY_FILE" 2>&1)
+    [[ "$checked" == 1 ]] || fail "repository settings could not be read"
 fi
 
 # 5. TLS — the nginx front end serves Nexus with a cert that a client trusting

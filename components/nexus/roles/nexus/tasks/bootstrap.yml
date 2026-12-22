@@ -230,7 +230,7 @@
   no_log: true
 
 - name: Create APT proxy repos
-  ansible.builtin.include_tasks: _create_repo.yml
+  ansible.builtin.include_tasks: _ensure_repo.yml
   vars:
     repo_name: "{{ item.name }}"
     repo_type: apt/proxy
@@ -258,7 +258,7 @@
     label: "{{ item.name }}"
 
 - name: Create Docker hosted repo
-  ansible.builtin.include_tasks: _create_repo.yml
+  ansible.builtin.include_tasks: _ensure_repo.yml
   vars:
     repo_name: docker-hosted
     repo_type: docker/hosted
@@ -274,7 +274,7 @@
         forceBasicAuth: true
 
 - name: Create Docker proxy repo
-  ansible.builtin.include_tasks: _create_repo.yml
+  ansible.builtin.include_tasks: _ensure_repo.yml
   vars:
     repo_name: docker-proxy
     repo_type: docker/proxy
@@ -301,7 +301,7 @@
         indexType: "HUB"
 
 - name: Create Docker group repo
-  ansible.builtin.include_tasks: _create_repo.yml
+  ansible.builtin.include_tasks: _ensure_repo.yml
   vars:
     repo_name: docker-group
     repo_type: docker/group
@@ -321,7 +321,7 @@
         httpPort: 5001
 
 - name: Create Terraform proxy repo
-  ansible.builtin.include_tasks: _create_repo.yml
+  ansible.builtin.include_tasks: _ensure_repo.yml
   vars:
     repo_name: terraform-proxy
     repo_type: terraform/proxy
@@ -343,7 +343,7 @@
         autoBlock: true
 
 - name: Create raw hosted repos
-  ansible.builtin.include_tasks: _create_repo.yml
+  ansible.builtin.include_tasks: _ensure_repo.yml
   vars:
     repo_name: "{{ item.name }}"
     repo_type: raw/hosted

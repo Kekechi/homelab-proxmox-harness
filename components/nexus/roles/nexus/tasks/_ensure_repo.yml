@@ -1,0 +1,80 @@
+---
+# _ensure_repo.yml — create a repo, or update it when it no longer matches its spec
+# Called via include_tasks with vars: repo_name, repo_type, repo_body
+# Only the fields of an apt repo's spec are compared. Any other setting an operator
+# changed in Nexus is left alone, and survives an update of those fields.
+
+- name: "Check if repo exists — {{ repo_name }}"
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ nexus_http_port }}/service/rest/v1/repositories/{{ repo_type }}/{{ repo_name }}"
+    method: GET
+    user: admin
+    password: "{{ lookup('env', 'NEXUS_ADMIN_PASSWORD') }}"
+    force_basic_auth: true
+    status_code: [200, 404]
+    timeout: 60
+  register: nexus_repo_check
+  failed_when: false
+  no_log: true
+
+- name: "Fail on unexpected GET status for repo {{ repo_name }}"
+  ansible.builtin.fail:
+    msg: "Unexpected status {{ nexus_repo_check.status }} checking repo {{ repo_name }} (expected 200 or 404)"
+  when: nexus_repo_check.status | default(-1) not in [200, 404]
+
+- name: "Create repo — {{ repo_name }}"
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ nexus_http_port }}/service/rest/v1/repositories/{{ repo_type }}"
+    method: POST
+    user: admin
+    password: "{{ lookup('env', 'NEXUS_ADMIN_PASSWORD') }}"
+    force_basic_auth: true
+    body: "{{ repo_body }}"
+    body_format: json
+    status_code: [201, 409]
+    timeout: 60
+  register: nexus_repo_result
+  when: nexus_repo_check.status | default(-1) == 404
+  changed_when: nexus_repo_result.status == 201
+  no_log: true
+
+- name: "Update repo in place — {{ repo_name }}"
+  when:
+    - repo_type == 'apt/proxy'
+    - nexus_repo_check.status | default(-1) == 200
+    - >-
+      [nexus_repo_live.proxy.remoteUrl, nexus_repo_live.apt.distribution, nexus_repo_live.apt.flat | bool]
+      != [repo_body.proxy.remoteUrl, repo_body.apt.distribution, repo_body.apt.flat | bool]
+  vars:
+    nexus_repo_live: "{{ nexus_repo_check.json }}"
+    nexus_repo_spec:
+      proxy:
+        remoteUrl: "{{ repo_body.proxy.remoteUrl }}"
+      apt: "{{ repo_body.apt }}"
+  block:
+    - name: "Put the new settings — {{ repo_name }}"
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ nexus_http_port }}/service/rest/v1/repositories/{{ repo_type }}/{{ repo_name }}"
+        method: PUT
+        user: admin
+        password: "{{ lookup('env', 'NEXUS_ADMIN_PASSWORD') }}"
+        force_basic_auth: true
+        body: "{{ nexus_repo_live | combine(nexus_repo_spec, recursive=True) }}"
+        body_format: json
+        status_code: [204]
+        timeout: 60
+      changed_when: true
+      no_log: true
+
+    # Otherwise Nexus may keep serving the old upstream's package lists until they age out.
+    - name: "Drop what was cached from the old upstream — {{ repo_name }}"
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ nexus_http_port }}/service/rest/v1/repositories/{{ repo_name }}/invalidate-cache"
+        method: POST
+        user: admin
+        password: "{{ lookup('env', 'NEXUS_ADMIN_PASSWORD') }}"
+        force_basic_auth: true
+        status_code: [204]
+        timeout: 60
+      changed_when: true
+      no_log: true
