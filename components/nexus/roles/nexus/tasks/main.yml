@@ -68,9 +68,10 @@
 - name: Configure Nexus (vmoptions, nexus.rc, nexus.properties, systemd unit)
   ansible.builtin.include_tasks: configure.yml
 
-- name: Reload systemd daemon
-  ansible.builtin.systemd:
-    daemon_reload: true
+# Before the start below: a restart that came later would interrupt the first start of a
+# new version, while it migrates its database.
+- name: Flush handlers (one restart, with everything in place)
+  ansible.builtin.meta: flush_handlers
 
 - name: Enable and start Nexus
   ansible.builtin.systemd:

@@ -1,7 +1,7 @@
 ---
-nexus_version: "3.91.0-07"
-nexus_checksum: "sha256:0ea43b61949c8d882ec76e25a12c33fef95841f603adfe5445c7b943b049bd2a"
-# fetch from https://download.sonatype.com/nexus/3/nexus-3.91.0-07-linux-x86_64.tar.gz.sha256
+nexus_version: "3.99.2-01"
+nexus_checksum: "sha256:ead7e3eab075403b124f71b9690c0c72b8c8df365fe6a6e53062319f738bc9a6"
+# fetch from https://download.sonatype.com/nexus/3/nexus-<version>-linux-x86_64.tar.gz.sha256
 nexus_download_url: "https://download.sonatype.com/nexus/3/nexus-{{ nexus_version }}-linux-x86_64.tar.gz"
 nexus_install_dir: "/opt/sonatype"
 nexus_user: "nexus"

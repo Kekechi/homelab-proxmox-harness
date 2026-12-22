@@ -13,6 +13,10 @@ if ! reachable "$GROUP"; then fail "host $GROUP unreachable over ssh"; verify_su
 unit="$(rssh "$GROUP" 'systemctl is-active nexus' 2>/dev/null)"
 assert "nexus unit is active" "active" "$unit"
 
+running="$(rssh "$GROUP" 'curl -sI http://127.0.0.1:8081/service/rest/v1/status' 2>/dev/null \
+    | sed -n 's|^Server: Nexus/\([^ ]*\).*|\1|p')"
+assert "running Nexus is the pinned version" "$(role_default nexus nexus nexus_version)" "$running"
+
 # 2. Behavioral — the writable-status endpoint returns 200 (DB up + accepting
 #    writes; this is Nexus's own readiness signal, not just a port being open).
 code="$(rssh "$GROUP" \
@@ -44,6 +48,20 @@ else
         | rssh "$GROUP" 'curl -s -K -' 2>/dev/null \
         | python3 "$REPOS" verify "$INVENTORY_FILE" 2>&1)
     [[ "$checked" == 1 ]] || fail "repository settings could not be read"
+fi
+
+# Nexus turns read-only after 30 days without a successful telemetry upload, so say so early.
+if [[ -z "${NEXUS_ADMIN_PASSWORD:-}" ]]; then
+    skip "telemetry uploads: NEXUS_ADMIN_PASSWORD not in env"
+else
+    pw="${NEXUS_ADMIN_PASSWORD//\\/\\\\}"; pw="${pw//\"/\\\"}"
+    telemetry="$(printf 'user = "admin:%s"\n' "$pw" \
+        | rssh "$GROUP" 'curl -s -K - http://127.0.0.1:8081/service/rest/v1/status/check' 2>/dev/null \
+        | python3 -c 'import json,sys; t=json.load(sys.stdin)["Baseline Telemetry"]; print(t["healthy"], t["message"] or t["error"])' 2>/dev/null)"
+    case "$telemetry" in
+        True*) pass "Nexus reports no telemetry problem (${telemetry#True })" ;;
+        *)     fail "Nexus telemetry uploads are failing: ${telemetry#False }" ;;
+    esac
 fi
 
 # 5. TLS — the nginx front end serves Nexus with a cert that a client trusting
