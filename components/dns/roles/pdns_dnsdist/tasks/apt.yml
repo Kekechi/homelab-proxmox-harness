@@ -1,6 +1,7 @@
 ---
 - name: Install ca-certificates
   ansible.builtin.apt:
+    lock_timeout: 600
     name: ca-certificates
     state: present
     update_cache: true
@@ -49,6 +50,7 @@
 
 - name: Install DNSdist packages
   ansible.builtin.apt:
+    lock_timeout: 600
     name:
       - dnsdist
       - dnsutils

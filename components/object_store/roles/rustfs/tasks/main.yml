@@ -29,6 +29,7 @@
 # Brings the systemd unit and an unprivileged `rustfs` user; does not start the service.
 - name: Install RustFS
   ansible.builtin.apt:
+    lock_timeout: 600
     deb: "/var/cache/rustfs/{{ rustfs_deb_filename }}"
   notify: Restart rustfs
 

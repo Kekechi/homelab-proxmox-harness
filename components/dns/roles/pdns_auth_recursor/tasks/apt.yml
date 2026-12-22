@@ -1,6 +1,7 @@
 ---
 - name: Install ca-certificates
   ansible.builtin.apt:
+    lock_timeout: 600
     name: ca-certificates
     state: present
     update_cache: true
@@ -62,6 +63,7 @@
 
 - name: Install PowerDNS packages
   ansible.builtin.apt:
+    lock_timeout: 600
     name:
       - pdns-server
       - pdns-backend-sqlite3
