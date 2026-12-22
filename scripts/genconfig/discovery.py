@@ -42,7 +42,7 @@ import sys
 
 import yaml
 
-from .config import REPO_ROOT
+from .config import REPO_ROOT, _deep_merge
 
 PUBLIC_COMPONENTS_DIR = os.path.join(REPO_ROOT, "components")
 LOCAL_COMPONENTS_DIR = os.path.join(REPO_ROOT, "components.local")
@@ -171,11 +171,11 @@ def env_block(cfg: dict, comp: dict, instance_name: str) -> dict:
 
 
 def instance_config(cfg: dict, comp: dict, instance_name: str) -> dict:
-    """The merged config block for one instance: env config over manifest defaults."""
+    """The merged config block for one instance: env config over manifest defaults.
+    Maps merge key by key, so an override names only what differs; lists are replaced."""
     inst = comp["manifest"]["instances"][instance_name]
-    merged = dict((inst.get("config") or {}).get("defaults") or {})
-    merged.update(env_block(cfg, comp, instance_name))
-    return merged
+    defaults = (inst.get("config") or {}).get("defaults") or {}
+    return _deep_merge(defaults, env_block(cfg, comp, instance_name))
 
 
 def declared_fields(inst: dict) -> set:

@@ -122,7 +122,9 @@ def main():
     # Capability graph: snapshot the provider set; when it changed, print the
     # stale-consumer re-run list (re-convergence is computed, not tribal memory).
     components = discover_components()
-    report_reconvergence(cfg, components, build_providers(cfg, components))
+    providers = build_providers(cfg, components)
+    resolve_consumes(cfg, components, providers, CORE_CONSUMES)  # exits on a bad graph, before anything is written
+    report_reconvergence(cfg, components, providers)
 
     # 1. terraform/<env>.tfvars
     tfvars_path = os.path.join(REPO_ROOT, "terraform", f"{env}.tfvars")

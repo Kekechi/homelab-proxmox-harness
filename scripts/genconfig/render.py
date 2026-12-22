@@ -119,7 +119,12 @@ class InstanceContext:
         if ref == "host":
             return f"{path}.{'fqdn' if self.blk.get('tls') and self.blk.get('fqdn') else 'ip'}"
         field = "ip" if ref == "ip_cidr" else ref
-        return f"{path}.{field}" + ("" if field in self.env_blk else " (manifest default)")
+        if field not in self.env_blk:
+            return f"{path}.{field} (manifest default)"
+        env, icfg = self.env_blk[field], self.instances[self.instance].get("config") or {}
+        if isinstance(env, dict) and isinstance((icfg.get("defaults") or {}).get(field), dict):
+            return f"{path}.{field}.{{{','.join(env)}}} over the manifest default"
+        return f"{path}.{field}"
 
     def render(self, template):
         """Render one manifest template (see module docstring)."""

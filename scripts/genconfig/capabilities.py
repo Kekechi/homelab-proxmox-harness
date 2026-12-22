@@ -24,7 +24,9 @@ Semantics (design record §5):
   - hard consume unresolved while the consumer is enabled  → validation error
   - optional consume unresolved → the var simply does not exist (roles gate on
     `is defined` or their defaults); no dummy values
-  - many: true aggregates every enabled provider into a list
+  - many: true aggregates every enabled provider into a list; with
+    unique_by: <key>, identical entries merge and two different entries under
+    one key are an error naming both providers
   - two providers of a single-valued capability → error, unless priorities
     break the tie deliberately (highest wins)
   - dns.record is provided IMPLICITLY by every enabled instance with an ip
@@ -41,13 +43,37 @@ import os
 import sys
 
 from .config import REPO_ROOT
-from .discovery import enabled_components, instance_group
+from .discovery import component_order, enabled_components, instance_group
 from .helpers import _derive_dns_records
 from .render import InstanceContext, Unset, render_vars
 
 IMPLICIT = "(implicit)"  # provider name of the per-instance dns.record entries
 
 _STATE_FILE = os.path.join(REPO_ROOT, ".genconfig-capabilities.json")
+
+
+def _provider_name(prov: dict) -> str:
+    return prov["component"] if prov["component"] == prov["instance"] \
+        else f"{prov['component']}.{prov['instance']}"
+
+
+def _unique(provs: list, key: str, cap: str) -> list:
+    """Provided maps, one per `key`. A component cannot name another one to share
+    its entry, so identical declarations are legal; differing ones are not."""
+    seen: dict = {}
+    for prov in provs:
+        value = prov["value"]
+        if not isinstance(value, dict) or not value.get(key):
+            sys.exit(f"Component error: {_provider_name(prov)} provides '{cap}' as {value!r}, "
+                     f"but its consumer needs a map with '{key}'.")
+        first = seen.setdefault(value[key], prov)
+        if first["value"] != value:
+            sys.exit(
+                f"Config error: '{cap}' {key} '{value[key]}' has two different definitions:\n"
+                f"  - {_provider_name(first)}: {first['value']}\n"
+                f"  - {_provider_name(prov)}: {value}"
+            )
+    return [prov["value"] for prov in seen.values()]
 
 
 def _render_provided(prov: dict, ctx: InstanceContext):
@@ -116,6 +142,8 @@ def resolve_consumes(cfg: dict, components: dict, providers: dict,
             sys.exit(f"Component error: consumes '{var}' in {consumer_label} has no capability.")
         provs = providers.get(cap, [])
         if spec.get("many"):
+            if spec.get("unique_by"):
+                return _unique(provs, spec["unique_by"], cap)
             return [p["value"] for p in provs] if provs else ([] if not spec.get("optional") else None)
         if not provs:
             if spec.get("optional"):
@@ -144,9 +172,7 @@ def resolve_consumes(cfg: dict, components: dict, providers: dict,
             return f"{cap} ← every enabled instance"
         if not spec.get("many"):
             provs = [max(provs, key=lambda p: p["priority"])]
-        return f"{cap} ← " + ", ".join(
-            p["component"] if p["component"] == p["instance"] else f"{p['component']}.{p['instance']}"
-            for p in provs)
+        return f"{cap} ← " + ", ".join(dict.fromkeys(_provider_name(p) for p in provs))
 
     sources: dict = {}
     group_vars: dict = {}
@@ -177,11 +203,16 @@ def resolve_consumes(cfg: dict, components: dict, providers: dict,
     return group_vars, core_vars, sources
 
 
+def _snapshot_text(value) -> str:
+    # Key order is not a change.
+    return value if isinstance(value, str) else json.dumps(value, sort_keys=True)
+
+
 def report_reconvergence(cfg: dict, components: dict, providers: dict) -> None:
     """Compare the provider set against the last snapshot; print the stale-consumer
     re-run list when a capability's provider set changed."""
     snapshot = {
-        cap: sorted(f"{p['component']}.{p['instance']}:{p['value']}" for p in provs)
+        cap: sorted(f"{p['component']}.{p['instance']}:{_snapshot_text(p['value'])}" for p in provs)
         for cap, provs in providers.items()
     }
     previous = {}
@@ -209,8 +240,8 @@ def report_reconvergence(cfg: dict, components: dict, providers: dict) -> None:
         for cap in changed:
             print(f"    - {cap}")
         if stale:
-            print("  Stale consumers — re-run their playbooks (make ansible-<component>):")
-            for name in sorted(stale):
+            print("  Stale consumers — re-run their playbooks in this order (make ansible-<component>):")
+            for name in sorted(stale, key=lambda n: component_order(enabled[n])):
                 print(f"    - {name}  (consumes: {', '.join(sorted(stale[name]))})")
         print("  Hosts running the shared common role also re-read all.vars (make ansible-env).")
 
