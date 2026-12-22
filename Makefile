@@ -75,8 +75,7 @@ init: ## Initialize Terraform backend for $(ENV) (use -reconfigure to switch env
 		-backend-config="bucket=$(TF_BUCKET)" \
 		-backend-config="access_key=$$S3_ACCESS_KEY" \
 		-backend-config="secret_key=$$S3_SECRET_KEY" \
-		-backend-config="endpoints={s3=\"$$S3_ENDPOINT\"}" \
-		-backend-config="insecure=true"
+		-backend-config="endpoints={s3=\"$$S3_ENDPOINT\"}"
 
 validate: ## terraform validate
 	cd $(TF_DIR) && terraform validate
