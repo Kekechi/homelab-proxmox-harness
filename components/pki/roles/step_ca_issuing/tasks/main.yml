@@ -51,6 +51,16 @@
 - name: Initialize issuing CA with step ca init
   when: not step_ca_issuing_ca_json_stat.stat.exists
   block:
+    - name: Assert the JWK provisioner name does not displace the ACME one
+      ansible.builtin.assert:
+        that:
+          - step_ca_issuing_jwk_provisioner | length > 0
+          - step_ca_issuing_jwk_provisioner != 'acme'
+        fail_msg: >-
+          services.pki.issuing_ca.jwk_provisioner must be set and must not be "acme":
+          step ca init would then name the ACME provisioner "acme-1" and change the
+          directory URL clients use. See docs/design/acme-provisioner-naming.md.
+
     - name: Create temp file for root key
       ansible.builtin.tempfile:
         state: file
@@ -110,7 +120,7 @@
           --name "{{ step_ca_issuing_ca_name }}"
           --dns "{{ step_ca_issuing_ca_dns }}"
           --address "{{ step_ca_issuing_ca_address }}"
-          --provisioner "{{ step_ca_acme_provisioner_name }}"
+          --provisioner "{{ step_ca_issuing_jwk_provisioner }}"
           --password-file {{ step_ca_issuing_pw_tmpfile.path }}
           --provisioner-password-file {{ step_ca_issuing_prov_pw_tmpfile.path }}
           --deployment-type standalone

@@ -795,6 +795,18 @@ class TestPkiVars(unittest.TestCase):
         self.assertEqual(groups["minio"]["vars"]["minio_ca_url"],
                          "https://" + issuing["step_ca_issuing_ca_dns"])
 
+    def test_jwk_provisioner_name_has_one_source(self):
+        """The CA's init var and every consumer follow the one config value."""
+        import yaml
+        for configured, expected in ((None, "jwk"), ("enroll", "enroll")):
+            cfg = make_cfg()
+            if configured:
+                cfg["services"]["pki"]["issuing_ca"]["jwk_provisioner"] = configured
+            groups = yaml.safe_load(gen.gen_inventory(cfg, "sandbox"))["all"]["children"]
+            self.assertEqual(groups["pki_issuing_ca"]["vars"]["step_ca_issuing_jwk_provisioner"], expected)
+            for name in ("minio", "nexus"):
+                self.assertEqual(groups[name]["vars"][f"{name}_jwk_provisioner"], expected)
+
 
 class TestRetiredGroupVars(unittest.TestCase):
 

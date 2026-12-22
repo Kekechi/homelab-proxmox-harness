@@ -25,6 +25,7 @@ instances:
         value: "http://{ip}:{hec_port}"
     consumes:
       splunk_ca_url: {capability: ca.url, optional: true}
+      splunk_jwk_provisioner: {capability: ca.jwk_provisioner, optional: true}
 
 ansible:
   playbook: playbook.yml

@@ -192,7 +192,7 @@ never-templated `.envrc.local`; the smart-merge may never delete a key it did no
 |---|---|---|
 | Provision its LXC | overlay dir → services map → generic `for_each` | 0 |
 | DNS record | provides `dns.record`; public DNS consumes (many) | 0 |
-| TLS cert | consumes `ca.url` | 0 |
+| TLS cert | consumes `ca.url` and `ca.jwk_provisioner` | 0 |
 | Directory client on all hosts | own play `hosts: all`; client daemon's files are disjoint ownership | 0 |
 | sshd/sudo policy tweaks | fragments into declared seams | 0 |
 | App-level auth in API-configurable services | admin-API push from its own play | 0 |

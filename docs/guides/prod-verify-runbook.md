@@ -82,7 +82,7 @@ Each queries the running daemons and exits `0`/`1`. All honor `ENV=production`.
 
 | Target | What it checks |
 |---|---|
-| `make verify-pki` | step-ca issuing CA: liveness + served `/health` validated against the root CA cert + live provisioner list with ACME present. (The root CA is powered off by design and is not probed.) |
+| `make verify-pki` | step-ca issuing CA: liveness + served `/health` validated against the root CA cert + the configured JWK provisioner name + the ACME directory at `/acme/acme/directory`. (The root CA is powered off by design and is not probed.) |
 | `make verify-nexus` | Nexus: liveness + writable status + docker v2 + apt-proxy repo |
 | `make verify-dns` | The whole DNS component, three sub-checks: PowerDNS Auth+Recursor (API health + zone + `dig`), DNSdist (liveness + `:53` resolution + webserver API), dns-collector (liveness + dnstap receiver bound) |
 | `make verify-minio` | MinIO: liveness + `health/live` + `health/ready` |

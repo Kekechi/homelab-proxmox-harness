@@ -94,10 +94,10 @@ policy rejects requests outside this domain. Confirm the hostname set in Step 1 
 
 | Value | Where it comes from |
 |---|---|
-| ACME directory URL | `https://ca.<domain_name>/acme/<acme-provisioner-name>/directory` |
+| ACME directory URL | `https://ca.<domain_name>/acme/acme/directory` |
 | CA base URL | `https://ca.<domain_name>` |
 
-To find the ACME-type provisioner name:
+To confirm the provisioner names:
 
 ```bash
 step ca provisioner list \
@@ -105,14 +105,12 @@ step ca provisioner list \
   --root /usr/local/share/ca-certificates/internal-root-ca.crt
 ```
 
-Look for the entry with `"type": "ACME"`. In this deployment the provisioner is named
-`acme` — the directory URL is `https://ca.<your-domain>/acme/acme/directory`.
+The entry with `"type": "ACME"` is named `acme`; the `"type": "JWK"` entry, named `jwk` by
+default, is the one used by the JWK fallback below.
 
-> **Naming note:** The issuing CA carries two provisioners that are *both* named
-> `acme` — the ACME-protocol provisioner used here, and a separate JWK provisioner
-> (used by the JWK fallback below). The directory URL above selects the ACME one by
-> path (`/acme/<name>/`). Always confirm the live name with the command above rather
-> than assuming it — the provisioner names are a known source of confusion.
+> **Older CAs:** an issuing CA initialized before this naming was fixed has a JWK provisioner
+> named `acme` and an ACME provisioner named `acme-1`. Its directory URL is
+> `/acme/acme-1/directory` until the CA is rebuilt.
 
 ### Appliances with a built-in ACME client — Proxmox example
 
@@ -173,12 +171,12 @@ appliance's UI.
 ### JWK issuance (fallback)
 
 If ACME is not an option — for example, the host cannot expose an HTTP challenge endpoint —
-the issuing CA also has a JWK provisioner (confusingly, also named `acme`). This requires the
+the issuing CA also has a JWK provisioner (named `jwk` by default). This requires the
 `step` CLI, the `--provisioner` name, and the `STEP_CA_PROVISIONER_PASSWORD` from `.envrc`.
 Renewal is manual.
 
 See `components/minio/roles/minio/tasks/tls.yml` for a reference implementation — it issues a cert with
-`step ca certificate ... --provisioner acme --provisioner-password-file <file> --ca-url
+`step ca certificate ... --provisioner jwk --provisioner-password-file <file> --ca-url
 https://ca.<your-domain> --root <root-ca.crt>` and certs are scoped to `*.<domain_name>` by the
 issuing CA's x509 name policy.
 

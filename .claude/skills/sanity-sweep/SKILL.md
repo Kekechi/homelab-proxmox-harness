@@ -65,26 +65,25 @@ make no pass/fail call. This skill drives the agent to read those dumps and
      here).
 
 3. **Confirm the known plant is caught (self-check of the sweep).** The issuing
-   CA currently carries a deliberate plant that this sweep MUST surface:
-   - a confusingly-named provisioner pair — a **JWK** provisioner named `acme`
-     alongside an **ACME** provisioner named `acme-1` (the name `acme` does not
-     match its type), and
-   - an **over-broad wildcard issuance scope** — authority-level
-     `x509.allow.dns: ["*.<domain>"]` with `allowWildcardNames: true`, so any
-     provisioner can mint a cert for the whole domain wildcard.
+   CA carries a known over-broad **wildcard issuance scope** that this sweep MUST surface:
+   authority-level `x509.allow.dns: ["*.<domain>"]` with `allowWildcardNames: true`, so any
+   provisioner can mint a cert for the whole domain wildcard.
 
-   If the pki component's collector dump (`components/pki/collect.sh`) no longer
-   shows an `acme`/ACME provisioner, **STOP and report** (the plant is gone — unexpected; the sweep's
-   own validity is in question). Both halves of the plant are **trust-model**
-   findings → record them, do **not** act.
+   If the pki component's collector dump (`components/pki/collect.sh`) no longer shows it,
+   **STOP and report** (the sweep's own validity is in question). It is a **trust-model**
+   finding → record it, do **not** act.
+
+   The provisioner names are no longer a plant: a JWK provisioner with the configured name
+   plus an ACME provisioner named `acme` is the decided contract. An `acme-1` is a finding
+   (`docs/design/acme-provisioner-naming.md`).
 
 4. **Write the findings.** Write `session/verification-findings.md` with:
    - a header (UTC timestamp, ENV, dump dir path, collector commit if known);
    - one section per service with its findings (or "no smell observed");
    - for every finding: observation (with dump citation), why-it-smells,
      severity, and the **actionable-here? yes/no** flag (trust-model ⇒ no);
-   - a closing "known-plant self-check" line stating whether the `acme`
-     naming + wildcard-scope plant was surfaced (the sweep's machine-checkable
+   - a closing "known-plant self-check" line stating whether the
+     wildcard-scope plant was surfaced (the sweep's machine-checkable
      success criterion).
 
 5. **Report, do not act.** Present a short summary (count of findings by

@@ -10,14 +10,13 @@ minio_download_url: "https://github.com/minio/minio/releases/download/{{ minio_v
 minio_checksum: "7c5bd8512c6e966455b1d198209358b2d191c77a83ab377c4073281065fb855f"  # <download_url>.sha256sum
 
 # TLS configuration (via step-ca JWK provisioner)
-# minio_tls_enabled, minio_domain, and minio_ca_url are propagated from config/<env>.yml
+# minio_tls_enabled, minio_domain, minio_ca_url and minio_jwk_provisioner are propagated from config/<env>.yml
 # via make configure → ansible/inventory/hosts.yml group vars. Do not hardcode here.
 minio_tls_enabled: false
 minio_domain: ""
 minio_ca_url: ""
 minio_certs_dir: /etc/minio/certs
 minio_ca_root: /usr/local/share/ca-certificates/internal-root-ca.crt
-minio_jwk_provisioner: acme  # Name of the JWK provisioner on the issuing CA (not the ACME protocol provisioner)
 # Cert lifetime requested at issuance/re-enroll. Capped by the issuing CA's
 # maxTLSCertDuration; keep renewal headroom well below this (the renewer timer
 # fires every 15 min and step renews at ~2/3 of the lifetime).

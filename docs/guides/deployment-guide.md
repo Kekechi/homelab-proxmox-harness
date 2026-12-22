@@ -223,7 +223,7 @@ make ansible-env    # distribute root CA cert to all managed hosts
 Verify:
 ```bash
 make verify-pki     # step-ca liveness, served /health validated against the
-                    # root CA cert, live provisioner list with ACME present
+                    # root CA cert, provisioner names, ACME directory URL
 # Or spot-check from any managed host:
 sandbox-ssh root@<issuing-ca-ip> "step ca health --ca-url https://ca.<domain> --root /etc/step-ca/certs/root_ca.crt"
 # expected: ok

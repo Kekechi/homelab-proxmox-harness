@@ -89,7 +89,7 @@ linter requires vars to carry the role's name). Don't use playbook-adjacent
   it `many: true`. Stale zone records are WARNED about by default (prod zones
   carry hand edits); pass `-e dns_records_prune=true` to reconcile by deletion
   — the sandbox rebuild loop does, and private-component teardown should.
-- Current capability set: `s3.endpoint`, `ca.url`, `apt.source`,
+- Current capability set: `s3.endpoint`, `ca.url`, `ca.jwk_provisioner`, `apt.source`,
   `syslog.target`, `splunk.hec`, `dns.resolver`, `dns.record`.
 - When a provider set changes, `make configure` prints the stale-consumer
   re-run list (re-convergence is computed, not tribal memory).

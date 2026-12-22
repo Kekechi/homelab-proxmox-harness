@@ -120,6 +120,18 @@ PY
 host_ip()   { _inv_lookup "$1" ansible_host; }
 host_user() { _inv_lookup "$1" ansible_user; }
 
+# group_var <inventory-group> <var> — a scalar group var from the generated inventory.
+group_var() {
+    python3 - "$INVENTORY_FILE" "$1" "$2" <<'PY'
+import sys, yaml
+inv = yaml.safe_load(open(sys.argv[1]))
+group = inv.get("all", {}).get("children", {}).get(sys.argv[2]) or {}
+value = (group.get("vars") or {}).get(sys.argv[3])
+if value is not None:
+    print(value)
+PY
+}
+
 # rssh <group> <remote-command> — run a read-only command on the group's host.
 # Resolves user@ip from the inventory. Returns the command's stdout + exit code.
 rssh() {

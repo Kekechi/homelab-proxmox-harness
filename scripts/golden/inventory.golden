@@ -26,6 +26,7 @@ all:
         minio_tls_enabled: true  # services.minio.tls
         # consumed capabilities
         minio_ca_url: "https://ca.lab.example.com"  # ca.url ← pki.issuing_ca
+        minio_jwk_provisioner: "jwk"  # ca.jwk_provisioner ← pki.issuing_ca
       hosts:
         minio-server:
           ansible_host: 10.20.30.10
@@ -43,6 +44,7 @@ all:
         # own config
         step_ca_issuing_ca_dns: ca.lab.example.com  # domain_name
         step_ca_issuing_ca_name: Homelab Issuing CA  # services.pki.issuing_ca.ca_name (manifest default)
+        step_ca_issuing_jwk_provisioner: jwk  # services.pki.issuing_ca.jwk_provisioner (manifest default)
       hosts:
         issuing-ca:
           ansible_host: 10.20.30.12
@@ -64,6 +66,7 @@ all:
         nexus_tls_enabled: false  # services.nexus.tls (manifest default)
         # consumed capabilities
         nexus_ca_url: "https://ca.lab.example.com"  # ca.url ← pki.issuing_ca
+        nexus_jwk_provisioner: "jwk"  # ca.jwk_provisioner ← pki.issuing_ca
       hosts:
         nexus-server:
           ansible_host: 10.20.30.15
