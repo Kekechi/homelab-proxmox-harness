@@ -128,8 +128,8 @@ loop-secrets: ## Generate any missing loop secrets (passphrases/keys) into .envr
 # Ansible
 # ---------------------------------------------------------------------------
 
-update: ## Upgrade packages host by host, with checks (one host: make update HOST=<name>)
-	python3 scripts/update.py $(ENV) $(HOST)
+update: ## Upgrade packages host by host, with checks (HOST=<name> for one, REBOOT=1 to reboot where needed)
+	python3 scripts/update.py $(if $(filter 1,$(REBOOT)),--reboot) $(ENV) $(HOST)
 
 ansible-lint: ## Lint core playbooks + every component playbook
 	ANSIBLE_CONFIG=ansible/ansible.cfg ansible-lint ansible/playbooks/ components/

@@ -1,7 +1,7 @@
 ---
 # Upgrade every package on a host and restart the services still running replaced files.
 # Run through `make update`, which goes host by host and runs the component's checks after
-# each one. Nothing is rebooted; a host that needs it is reported.
+# each one. A host that needs a reboot is reported, or rebooted with `make update REBOOT=1`.
 - name: Update packages
   hosts: all
   become: true
@@ -38,24 +38,39 @@
       vars:
         update_reboot_only: '^(systemd-|dbus|user@|.*getty@?)'
 
+    - name: Check whether a reboot is due
+      ansible.builtin.stat:
+        path: /var/run/reboot-required
+      register: update_reboot
+
+    - name: Decide whether to reboot now
+      ansible.builtin.set_fact:
+        update_due: "{{ update_reboot.stat.exists or update_wait | length > 0 }}"
+
     - name: Restart services still running replaced files
       ansible.builtin.systemd:
         name: "{{ item }}"
         state: restarted
         daemon_reload: true
       loop: "{{ update_restart }}"
+      when: not (update_due | bool and update_allow_reboot | default(false) | bool)
 
-    - name: Check whether a reboot is due
-      ansible.builtin.stat:
-        path: /var/run/reboot-required
-      register: update_reboot
+    # Only with `make update REBOOT=1`. Waits until the host answers again.
+    - name: Reboot the host
+      ansible.builtin.reboot:
+        reboot_timeout: 600
+      when:
+        - update_due | bool
+        - update_allow_reboot | default(false) | bool
+      register: update_rebooted
 
     - name: Hand the result to scripts/update.py
       ansible.builtin.copy:
         dest: "{{ update_result_file }}"
         mode: "0600"
-        content: "{{ {'upgraded': update_apt is changed, 'restarted': update_restart,
-                  'reboot': update_reboot.stat.exists or update_wait | length > 0} | to_json }}"
+        content: "{{ {'upgraded': update_apt is changed, 'rebooted': update_rebooted is changed,
+                  'restarted': [] if update_rebooted is changed else update_restart,
+                  'reboot': update_due | bool and update_rebooted is not changed} | to_json }}"
       delegate_to: localhost
       become: false
       when: update_result_file is defined

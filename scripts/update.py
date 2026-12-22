@@ -5,7 +5,9 @@ Hosts go in component manifest order, hosts from the config's `hosts:` section l
 host changes, its component's verify.sh must pass or the run stops there. A host that is
 switched off (the root CA, by design) is skipped and reported.
 
-Usage: python3 scripts/update.py [ENV] [HOST ...]
+With --reboot, a host that needs a reboot gets one before its checks run.
+
+Usage: python3 scripts/update.py [--reboot] [ENV] [HOST ...]
 """
 import json
 import os
@@ -65,7 +67,9 @@ def verify(component, env):
 
 
 def main():
-    env, only = (sys.argv[1] if len(sys.argv) > 1 else "sandbox"), sys.argv[2:]
+    args = [a for a in sys.argv[1:] if a != "--reboot"]
+    allow_reboot = "--reboot" in sys.argv[1:]
+    env, only = (args[0] if args else "sandbox"), args[1:]
     with open(os.path.join(ROOT, ".env.mk")) as f:
         generated = re.search(r"^ENV\s*:=\s*(\S+)", f.read(), re.M)
     if not generated or generated[1] != env:
@@ -85,7 +89,8 @@ def main():
         with tempfile.TemporaryDirectory() as tmp:
             result_file = os.path.join(tmp, "result.json")
             rc = subprocess.run(["ansible-playbook", "-i", "inventory/", "playbooks/update.yml",
-                                 "--limit", host, "-e", f"update_result_file={result_file}"],
+                                 "--limit", host, "-e", f"update_result_file={result_file}",
+                                 "-e", f"update_allow_reboot={str(allow_reboot).lower()}"],
                                 cwd=ANSIBLE).returncode
             if rc:
                 summary.append(f"{host}: UPDATE FAILED")
@@ -93,10 +98,12 @@ def main():
                 break
             with open(result_file) as f:
                 result = json.load(f)
-        changed = result["upgraded"] or result["restarted"]
+        changed = result["upgraded"] or result["restarted"] or result["rebooted"]
         notes = ["upgraded" if result["upgraded"] else "already up to date"]
         if result["restarted"]:
             notes.append("restarted " + ", ".join(result["restarted"]))
+        if result["rebooted"]:
+            notes.append("rebooted")
         if changed:
             ok = verify(component, env) if component else None
             notes.append({True: "checks passed", False: "CHECKS FAILED", None: "no checks exist"}[ok])

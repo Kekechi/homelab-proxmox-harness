@@ -126,7 +126,7 @@ make apply                   # terraform apply sandbox.tfplan
 # Deploy / verify per component (pattern rules over discovery)
 make ansible-<component>     # e.g. make ansible-pki
 make verify-all              # every enabled component's verify.sh, hard gate
-make update                  # upgrade packages host by host, checking each component (HOST=<name> for one)
+make update                  # upgrade packages host by host, checking each component (HOST=<name> for one, REBOOT=1 to reboot where needed)
 make examples                # reassemble config/*.yml.example from fragments
 
 # Production — plan only, operator applies
