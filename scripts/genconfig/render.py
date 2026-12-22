@@ -9,6 +9,8 @@ component instance:
   {scheme} {host}       https-if-tls / fqdn-if-tls-else-bare-ip
   {network_cidr}        CIDR of the network the instance resolves to
   {<sibling>.<field>}   any of the above on another instance of the SAME component
+  {vars.<name>}         in provides: only — one of the instance's own rendered `vars:`,
+                        so a value it both uses and exports is derived once
 
 A template that is exactly one reference passes the value through with its type
 (bool, list, dict); anything else interpolates scalars into a string. There is
@@ -48,7 +50,8 @@ def declared_fields(inst: dict) -> set:
 class InstanceContext:
     """Resolves template references for one component instance."""
 
-    def __init__(self, cfg: dict, comp: dict, instance: str):
+    def __init__(self, cfg: dict, comp: dict, instance: str, own_vars: dict | None = None):
+        self.own_vars = own_vars
         self.cfg = cfg
         self.comp = comp
         self.instance = instance
@@ -78,6 +81,12 @@ class InstanceContext:
         """Value of one reference. Raises Unset when a declared field has no
         value; exits when the reference cannot exist (a manifest typo)."""
         head, dot, rest = ref.partition(".")
+        if dot and head == "vars" and self.own_vars is not None:
+            if rest not in (self.instances[self.instance].get("vars") or {}):
+                sys.exit(f"Component error: {{{ref}}} in {self.where} is not declared in its vars: map.")
+            if rest not in self.own_vars:
+                raise Unset(ref)
+            return self.own_vars[rest]
         if dot:
             if head not in self.instances:
                 sys.exit(

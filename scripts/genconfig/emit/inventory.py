@@ -21,6 +21,7 @@ from ..discovery import (
     instance_config,
     instance_group,
 )
+from ..config import CONTROLLER_PKI_DIR
 from ..capabilities import CORE_CONSUMES, build_providers, resolve_consumes
 from ..helpers import _derive_dns_records, _strip_prefix, validate_domain_name
 from ..render import InstanceContext, render_vars, yaml_var
@@ -67,6 +68,10 @@ def gen_inventory(cfg: dict, env: str, components: dict | None = None) -> str:
     ]
     if domain_name:
         lines.append(f"    domain_name: {domain_name}")
+    # Core fact: where the root CA cert is staged on the controller. Anchored on
+    # inventory_dir (ansible/inventory), which — unlike playbook_dir — does not
+    # depend on where the running playbook lives.
+    lines.append(f'    controller_pki_dir: "{{{{ inventory_dir | dirname | dirname }}}}/{CONTROLLER_PKI_DIR}"')
     lines.append(f"    nexus_apt_proxy: \"{nexus_apt_proxy}\"")
     # nexus_fallback — phase-keyed run parameter, NOT per-env config. Shared
     # default 'fail' is fail-safe: when Nexus is unreachable a deploy aborts with

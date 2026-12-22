@@ -5,16 +5,16 @@
 #   - step_ca_common role has been applied (step-cli binary is installed)
 #   - STEP_CA_ROOT_PASSWORD env var is set in .envrc on the Ansible controller
 #
-# Variables (define in group_vars/pki_root_ca/vars.yml):
+# Variables (generated into the inventory from config/<env>.yml):
 #   step_ca_root_ca_name          — CN for the root certificate, e.g. "Homelab Root CA"
-#   step_ca_controller_staging_dir — controller-local staging directory for PKI material
+#   controller_pki_dir             — controller-local PKI staging directory (all.vars)
 
 - name: Assert required variables are defined
   ansible.builtin.assert:
     that:
       - step_ca_root_ca_name is defined and step_ca_root_ca_name | length > 0
-      - step_ca_controller_staging_dir is defined and step_ca_controller_staging_dir | length > 0
-    fail_msg: "step_ca_root_ca_name and step_ca_controller_staging_dir must be defined"
+      - controller_pki_dir is defined and controller_pki_dir | length > 0
+    fail_msg: "step_ca_root_ca_name and controller_pki_dir must be defined"
 
 - name: Assert STEP_CA_ROOT_PASSWORD env var is set
   ansible.builtin.assert:
@@ -75,7 +75,7 @@
 
 - name: Ensure controller staging directory exists
   ansible.builtin.file:
-    path: "{{ step_ca_controller_staging_dir }}"
+    path: "{{ controller_pki_dir }}"
     state: directory
     mode: "0700"
   delegate_to: localhost
@@ -90,12 +90,12 @@
 - name: Fetch root CA certificate to controller staging directory
   ansible.builtin.fetch:
     src: "{{ step_ca_home }}/certs/root_ca.crt"
-    dest: "{{ step_ca_controller_staging_dir }}/root_ca.crt"
+    dest: "{{ controller_pki_dir }}/root_ca.crt"
     flat: true
 
 - name: Fetch root CA key to controller staging directory
   ansible.builtin.fetch:
     src: "{{ step_ca_home }}/secrets/root_ca.key"
-    dest: "{{ step_ca_controller_staging_dir }}/root_ca.key"
+    dest: "{{ controller_pki_dir }}/root_ca.key"
     flat: true
   when: not step_ca_root_cert_stat.stat.exists or not step_ca_root_issuing_init_stat.stat.exists

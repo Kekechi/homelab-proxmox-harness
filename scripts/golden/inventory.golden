@@ -5,6 +5,7 @@ all:
   vars:
     ansible_user: ubuntu
     domain_name: lab.example.com
+    controller_pki_dir: "{{ inventory_dir | dirname | dirname }}/.pki"
     nexus_apt_proxy: "http://10.20.30.15:8081"
     nexus_fallback: "fail"
     common_log_server_address: "10.20.30.16"
@@ -27,11 +28,16 @@ all:
           ansible_host: 10.20.30.10
           ansible_user: root
     pki_root_ca:
+      vars:
+        step_ca_root_ca_name: Homelab Root CA
       hosts:
         root-ca:
           ansible_host: 10.20.30.11
           ansible_user: debian
     pki_issuing_ca:
+      vars:
+        step_ca_issuing_ca_name: Homelab Issuing CA
+        step_ca_issuing_ca_dns: ca.lab.example.com
       hosts:
         issuing-ca:
           ansible_host: 10.20.30.12

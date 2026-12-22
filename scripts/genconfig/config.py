@@ -13,6 +13,10 @@ except ImportError:
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 CHANGE_ME = "CHANGE_ME"
 
+# Controller-side PKI staging (exported root cert), relative to the repo root.
+# The one definition: the inventory, .envrc and .env.mk emitters all derive from it.
+CONTROLLER_PKI_DIR = ".pki"
+
 
 def _deep_merge(base: dict, overlay: dict) -> dict:
     """Recursive dict merge — overlay wins; nested dicts merge, everything else

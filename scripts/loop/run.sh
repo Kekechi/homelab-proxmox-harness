@@ -85,6 +85,11 @@ fi
 # --- teardown ----------------------------------------------------------------
 if active teardown; then
     banner teardown
+    # Resolved before anything is destroyed: a stale .env.mk must fail here, not
+    # halfway through the teardown.
+    PKI_REL="$(sed -n 's/^CONTROLLER_PKI_DIR[[:space:]]*:=[[:space:]]*//p' "${REPO_ROOT}/.env.mk" 2>/dev/null || true)"
+    [[ -n "$PKI_REL" ]] || die "CONTROLLER_PKI_DIR not in .env.mk — run 'make configure ENV=$ENV' first"
+    PKI_DIR="${REPO_ROOT}/${PKI_REL}"
     TD_ARGS=("$ENV")
     [[ "$KEEP_MINIO"  == 1 ]] && TD_ARGS+=(--keep-minio)
     [[ "$INCLUDE_VMS" == 1 ]] && TD_ARGS+=(--include-vms)
@@ -92,9 +97,9 @@ if active teardown; then
     # Controller-local PKI staging must be wiped for a TRUE cold start: a stale
     # root_ca.crt would let `common` install trust for a CA that no longer
     # exists, masking the cold-start ordering bug the loop is meant to expose.
-    if [[ -d "${REPO_ROOT}/.pki" ]]; then
-        log "Wiping controller PKI staging (${REPO_ROOT}/.pki) for a clean cold start"
-        rm -rf "${REPO_ROOT}/.pki"/*
+    if [[ -d "$PKI_DIR" ]]; then
+        log "Wiping controller PKI staging (${PKI_DIR}) for a clean cold start"
+        rm -rf "${PKI_DIR:?}"/*
     fi
     # Rebuilt hosts reuse their IPs but present FRESH SSH host keys. ansible.cfg
     # uses StrictHostKeyChecking=accept-new, which accepts UNKNOWN hosts but

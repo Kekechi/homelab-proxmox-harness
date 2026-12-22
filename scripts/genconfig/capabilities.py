@@ -43,7 +43,7 @@ import sys
 from .config import REPO_ROOT
 from .discovery import enabled_components, instance_group
 from .helpers import _derive_dns_records
-from .render import InstanceContext, Unset
+from .render import InstanceContext, Unset, render_vars
 
 _STATE_FILE = os.path.join(REPO_ROOT, ".genconfig-capabilities.json")
 
@@ -70,7 +70,8 @@ def build_providers(cfg: dict, components: dict) -> dict:
     for name, comp in enabled.items():
         instances = comp["manifest"]["instances"]
         for iname, inst in instances.items():
-            ctx = InstanceContext(cfg, comp, iname)
+            own_vars = render_vars(InstanceContext(cfg, comp, iname))
+            ctx = InstanceContext(cfg, comp, iname, own_vars)
             for prov in inst.get("provides") or []:
                 cap = prov.get("capability")
                 if not cap:
