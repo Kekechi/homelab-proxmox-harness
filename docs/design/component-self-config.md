@@ -126,3 +126,20 @@ Gates: each slice passes `test-golden.py` (only the expected diff), `test-genera
 - Confirm at runtime: if #9 flags keys in the existing sandbox config, stop and report
   them rather than deleting them; the operator decides whether each one is a typo or an
   undeclared field.
+
+## Implementation notes
+Slices 1–6 landed 2026-12-21; the sandbox cold rebuild is still outstanding. What the
+record left open or implementation changed:
+- **#3/#4 CA hostname.** "Derived once" needed one more reference form: `provides:`
+  templates accept `{vars.<name>}`, one of the instance's own rendered `vars:`.
+- **#5 Leftover files.** Ansible lets `inventory/group_vars/` override inline group vars, so
+  a leftover generated file would shadow current values. `make configure` deletes files
+  there that carry the generator's own header.
+- **#6 Role name.** The vars-only role is named after the shared var prefix (`step_ca`), so
+  ansible-lint's role-prefix rule passes without exceptions.
+- **#7 Localhost plays.** `inventory_dir` is undefined for implicit localhost. A play on
+  localhost reads `controller_pki_dir` through an inventory host's `hostvars`.
+- **#8 Goldens.** Slices 1 and 2 were both byte-identical. Slice 5 also reorders vars (the
+  sections are sorted); the parsed inventory is unchanged.
+- **#9 `resources`.** The documented per-environment `resources:` override was in no
+  manifest; the VM/LXC instances now declare it.

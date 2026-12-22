@@ -15,11 +15,11 @@ task (full routing table: `scripts/genconfig/CLAUDE.md`):
 | Task | File / function | Emits |
 |---|---|---|
 | Change a `terraform/<env>.tfvars` value | `genconfig/emit/tfvars.py` (`gen_tfvars`) | tfvars |
-| Change an Ansible inventory group / group_var | `genconfig/emit/inventory.py` (`gen_inventory`) | inventory/hosts.yml |
+| Change a component's group vars | its `component.yml` (`vars:` / `consumes:`), rendered by `genconfig/render.py` | inventory/hosts.yml |
+| Change inventory layout / core `all.vars` | `genconfig/emit/inventory.py` (`gen_inventory`) | inventory/hosts.yml |
 | Change a non-secret `.envrc` line | `genconfig/emit/envrc.py` (`gen_envrc`); smart-merge in `helpers.atomic_write` | .envrc |
 | Change `.env.mk` (ENV/bucket) | `genconfig/emit/env_mk.py` (`gen_env_mk`) | .env.mk |
-| Change PKI root/issuing group_vars | `genconfig/emit/pki_group_vars.py` (`gen_pki_group_vars`) | group_vars/pki_* |
-| Add a validation rule | `genconfig/validation.py` (`validate_schema` + `validate_nexus_*`) | — |
+| Add a validation rule | `genconfig/validation.py` (`validate_schema`, generic checks only — value semantics are role asserts) | — |
 | DNS A-record / `/etc/hosts` derivation | `genconfig/helpers.py` (`_derive_dns_records`, shared) | inventory |
 | Shared HCL/IP helpers | `genconfig/helpers.py` (`_hcl_str` null-if-empty, `_strip_prefix`, `resolve_network`) | — |
 
@@ -36,9 +36,9 @@ component manifest's consumes/provides — see `scripts/genconfig/CLAUDE.md` and
 
 ## Adding to the config — the two cases
 
-- **Case A — new field on an existing service**: add it to `config/<env>.yml.example`,
-  read it in the relevant `emit/*` (or `helpers.py`), emit via `_hcl_str` if
-  optional, then `python3 scripts/test-golden.py --update` and review `git diff scripts/golden/`.
+- **Case A — new field on an existing service**: declare it in the component's
+  manifest, map it to a role var in `vars:`, add it to the component's
+  `config.example.yml.in` (`make examples`). No generator change.
 - **Case B — new service**: create `components/<name>/` (manifest + fragment +
   playbook + verify.sh) and add its `services.<name>:` block to config — no
   central-file edits. See `components/CLAUDE.md` for the checklist.
@@ -60,8 +60,8 @@ derivations that a service split would shatter):
 
 ```
 scripts/genconfig/
-  main.py config.py helpers.py validation.py
-  emit/{tfvars,inventory,ansible_cfg,config_example,envrc,env_mk,pki_group_vars}.py
+  main.py config.py discovery.py render.py capabilities.py helpers.py validation.py
+  emit/{tfvars,inventory,ansible_cfg,config_example,envrc,env_mk}.py
 ```
 
 `generate-configs.py` is a thin shim importing `genconfig.main` (CLI + public

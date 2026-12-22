@@ -25,6 +25,7 @@ Manifest shape (v1 — see docs/design/component-architecture.md §4):
         optional: [<field>, ...]
         defaults: {<field>: <value>, ...}
       vars: {<role var>: "<template>", ...}   # own config -> own roles (render.py)
+      provides: / consumes:                   # capabilities.py
   ansible:
     playbook: <path relative to the component dir>
   env:                        # .envrc contributions

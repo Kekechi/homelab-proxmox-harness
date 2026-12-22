@@ -40,10 +40,47 @@ Key rules:
 - `config.required` is validated only when the component is enabled
   (`services.<name>.enabled: true`); `config.defaults` fill omitted optionals.
 
+- Any `services.<name>` key not in `required`/`optional`/`defaults` is an error
+  at `make configure` — declare a field before using it.
+
+## Where does a value go? (ask in order)
+
+1. **Secret?** → `.envrc`; declare the name in the manifest `env:`.
+2. **Needed by another component?** → owner `provides:`, user `consumes:`.
+   Never put a provider's value in a consumer's role defaults.
+3. **Can differ per env/instance?** → `config/<env>.yml`; default in
+   `config.defaults`; map it to the role var in `vars:`.
+4. **Otherwise** a constant or computed → the role (`defaults/`, or Jinja).
+   Shared by several of the component's roles → a vars-only role (below).
+
+## Self-config — `vars:` maps own config to role vars
+
+```yaml
+    vars:
+      minio_domain: "{fqdn}"           # text, unset optional field → no var at all
+      minio_tls_enabled: "{tls}"       # a lone reference keeps its type (bool/list/map)
+      pdns_recursor_address: "{auth.ip}"  # sibling instance of the SAME component
+```
+
+- References: any declared config field, `{ip}`, `{ip_cidr}`, `{domain}`,
+  `{scheme}`, `{host}`, `{network_cidr}`, `{<sibling>.<field>}`. `provides:`
+  templates also accept `{vars.<name>}`, to export a value the component uses
+  itself without deriving it twice.
+- No expressions. Pass the facts and compute in the role (e.g. the dnsdist ACL).
+- What a value must look like is asserted by the role (e.g. nexus
+  `tasks/validate.yml`), never in the generator.
+- Results land inline in `hosts.yml`, each with a comment naming its source.
+
+**Vars-only role** (constants shared by a component's roles): a role with only
+`defaults/main.yml`, listed in `meta/dependencies` of every role that needs it —
+see `components/pki/roles/step_ca/`. Name it after the shared var prefix (the
+linter requires vars to carry the role's name). Don't use playbook-adjacent
+`group_vars/` or `vars_files`: both silently override generated values.
+
 ## Capabilities — dependencies are contracts, never names
 
-- `provides`: what this instance offers (value templates over its own config —
-  `{ip}`, `{port}`, `{domain}`, `{scheme}`, `{host}`; `value_tls` variant).
+- `provides`: what this instance offers (value templates, same engine as `vars:`;
+  `value_tls` is used instead when the instance has `tls: true`).
 - `consumes`: `var_name → {capability, optional?, many?, priority?, also_set?}`.
   Resolved values land in the instance's inventory group vars. Optional +
   unresolved ⇒ the var DOES NOT EXIST (roles gate on defaults / `is defined`).

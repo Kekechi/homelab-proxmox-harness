@@ -12,9 +12,8 @@ ansible.cfg              GENERATED — agent-host facts from config agent: secti
 inventory/
   hosts.yml              GENERATED — enabled components only; DO NOT EDIT
   group_vars/
-    all/                 shared vars + secrets template (vault.yml.example)
-    pki_root_ca/         GENERATED (root CA name)
-    pki_issuing_ca/      GENERATED (issuing CA name/DNS)
+    all/                 secrets template only (vault.yml.example) — role vars
+                         are inline in hosts.yml; files here would override them
 roles/
   common                 base packages, apt source selection, CA trust,
                          /etc/hosts mesh, auth-log forwarding (first on every host)
@@ -31,7 +30,7 @@ Hosts are **not** added here. For a new service, create a component
 (`components/<name>/component.yml` + config fragment) and add its block to
 `config/<env>.yml`; for an ad-hoc box, use the config's `hosts:` section. Then
 `make configure` — the generator derives the group, `ansible_host`, and group
-vars (capability-resolved vars included). Editing `inventory/hosts.yml` is
+vars (each with a comment naming where its value is set). Editing `inventory/hosts.yml` is
 prohibited — it is overwritten on the next run.
 
 ## How to add a role
