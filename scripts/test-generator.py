@@ -125,7 +125,7 @@ BASE_NEXUS = {
     "ansible_user": "root",
     "hostname":     "nexus",
     "network":      "lab",
-    # the IaC-required repo set (validate_nexus_apt_proxy_repos enforces it)
+    # the IaC-required repo set (the nexus role asserts it)
     "apt_proxy_repos": [
         {"name": "apt-proxy-trixie", "remote_url": "http://deb.example.org/debian", "distribution": "trixie"},
         {"name": "apt-proxy-trixie-security", "remote_url": "http://sec.example.org/debian-security", "distribution": "trixie-security"},

@@ -16,6 +16,14 @@ instances:
                  dns_name, dns_ttl, dns_aliases, dns]
       defaults:
         hostname: nexus-server
+        tls: false
+        apt_proxy_repos: []
+        raw_hosted_repos: []
+    vars:
+      nexus_tls_enabled: "{tls}"
+      nexus_domain: "{fqdn}"
+      nexus_apt_proxy_repos: "{apt_proxy_repos}"
+      nexus_raw_hosted_repos: "{raw_hosted_repos}"
     provides:
       - capability: apt.source
         value: "http://{ip}:8081"

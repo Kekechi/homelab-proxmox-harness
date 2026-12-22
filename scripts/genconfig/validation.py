@@ -1,4 +1,7 @@
-"""genconfig.validation — config schema + Nexus repo validation (exits on error)."""
+"""genconfig.validation — generic config schema validation (exits on error).
+
+What a component's values MEAN is asserted by its own role, never here.
+"""
 
 import sys
 
@@ -149,65 +152,3 @@ def validate_schema(cfg: dict):
                     file=sys.stderr,
                 )
                 sys.exit(1)
-
-
-_NEXUS_REQUIRED_APT_REPOS = {
-    "apt-proxy-trixie",
-    "apt-proxy-trixie-security",
-    "apt-proxy-trixie-updates",
-    "apt-proxy-smallstep",
-    "apt-proxy-powerdns-auth-50",
-    "apt-proxy-powerdns-rec-54",
-    "apt-proxy-dnsdist-21",
-}
-
-
-def validate_nexus_raw_hosted_repos(repos: list, field: str) -> None:
-    """Validate raw hosted repo entries — each must be a dict with a name field."""
-    _UNSAFE = {'"', "\n", "\r", "}", ","}
-    for i, repo in enumerate(repos):
-        if not isinstance(repo, dict):
-            sys.exit(
-                f"Config error: '{field}[{i}]' must be a mapping (got "
-                f"{type(repo).__name__!r}). Each entry needs a name key."
-            )
-        name = repo.get("name", "")
-        if not name:
-            sys.exit(f"Config error: '{field}[{i}]' is missing required 'name' key.")
-        if any(c in name for c in _UNSAFE):
-            sys.exit(
-                f"Config error: '{field}[{i}].name' contains a character not allowed "
-                f"in generated YAML flow-mapping (\", }}, ,, or newline). Remove it and re-run."
-            )
-
-
-def validate_nexus_apt_proxy_repos(repos: list, field: str) -> None:
-    """Assert all IaC-required APT proxy repo names are present and field values are safe."""
-    _UNSAFE = {'"', "\n", "\r", "}", ","}
-    for i, repo in enumerate(repos):
-        if not isinstance(repo, dict):
-            sys.exit(
-                f"Config error: '{field}[{i}]' must be a mapping (got "
-                f"{type(repo).__name__!r}). Each entry needs name, remote_url, "
-                "and distribution keys."
-            )
-        for key in ("name", "remote_url", "distribution"):
-            val = repo.get(key, "")
-            if any(c in val for c in _UNSAFE):
-                sys.exit(
-                    f"Config error: '{field}[{i}].{key}' contains a character not allowed "
-                    f"in generated YAML flow-mapping (\", }}, ,, or newline). Remove it and re-run."
-                )
-        if "flat" in repo and not isinstance(repo["flat"], bool):
-            sys.exit(
-                f"Config error: '{field}[{i}].flat' must be a boolean (true or false), "
-                f"got {type(repo['flat']).__name__!r}."
-            )
-    present = {r["name"] for r in repos if isinstance(r, dict) and "name" in r}
-    missing = _NEXUS_REQUIRED_APT_REPOS - present
-    if missing:
-        sys.exit(
-            f"Config error: '{field}' is missing IaC-required repos: "
-            f"{', '.join(sorted(missing))}. "
-            "These repos are referenced by Ansible roles and must be present."
-        )

@@ -33,15 +33,4 @@
     that:
       - nexus_all_repos.json | selectattr('name', 'equalto', item) | list | length == 1
     fail_msg: "Expected repository '{{ item }}' not found in Nexus"
-  loop:
-    - apt-proxy-trixie
-    - apt-proxy-trixie-security
-    - apt-proxy-trixie-updates
-    - apt-proxy-smallstep
-    - apt-proxy-powerdns-auth-50
-    - apt-proxy-powerdns-rec-54
-    - apt-proxy-dnsdist-21
-    - docker-hosted
-    - docker-proxy
-    - docker-group
-    - terraform-proxy
+  loop: "{{ nexus_required_apt_repos + ['docker-hosted', 'docker-proxy', 'docker-group', 'terraform-proxy'] }}"

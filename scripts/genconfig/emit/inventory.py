@@ -24,7 +24,6 @@ from ..discovery import (
 from ..capabilities import CORE_CONSUMES, build_providers, resolve_consumes
 from ..helpers import _derive_dns_records, _strip_prefix, resolve_network, validate_domain_name
 from ..render import InstanceContext, render_vars, yaml_var
-from ..validation import validate_nexus_apt_proxy_repos, validate_nexus_raw_hosted_repos
 
 
 def _self_vars(group: str, blk: dict, cfg: dict, enabled_svcs: dict,
@@ -33,34 +32,7 @@ def _self_vars(group: str, blk: dict, cfg: dict, enabled_svcs: dict,
     that reaches into another component goes through capability resolution."""
     lines: list[str] = []
 
-    if group == "nexus":
-        nexus_fqdn = blk.get("fqdn", "")
-        nexus_tls = blk.get("tls", False)
-        apt_proxy_repos = blk.get("apt_proxy_repos", [])
-        validate_nexus_apt_proxy_repos(apt_proxy_repos, "services.nexus.apt_proxy_repos")
-        lines.append(f"        nexus_tls_enabled: {str(bool(nexus_tls)).lower()}")
-        if nexus_fqdn:
-            lines.append(f"        nexus_domain: {nexus_fqdn}")
-        if apt_proxy_repos:
-            lines.append(f"        nexus_apt_proxy_repos:")
-            for repo in apt_proxy_repos:
-                entry = f'{{name: "{repo["name"]}", remote_url: "{repo["remote_url"]}", distribution: "{repo["distribution"]}"'
-                if repo.get("flat") is True:
-                    entry += ", flat: true"
-                entry += "}"
-                lines.append(f"          - {entry}")
-        else:
-            lines.append(f"        nexus_apt_proxy_repos: []")
-        raw_hosted_repos = blk.get("raw_hosted_repos", [])
-        if raw_hosted_repos:
-            validate_nexus_raw_hosted_repos(raw_hosted_repos, "services.nexus.raw_hosted_repos")
-            lines.append(f"        nexus_raw_hosted_repos:")
-            for repo in raw_hosted_repos:
-                lines.append(f'          - {{name: "{repo["name"]}"}}')
-        else:
-            lines.append(f"        nexus_raw_hosted_repos: []")
-
-    elif group == "dns_dist":
+    if group == "dns_dist":
         auth_blk = (enabled_svcs.get("dns", {}) or {}).get("auth", {})
         recursor_ip = _strip_prefix(auth_blk.get("ip", ""))  # sibling instance — same component
         dist_net = resolve_network(blk, networks, default_network, "dns.dist")

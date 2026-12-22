@@ -39,12 +39,7 @@ from .helpers import (
     write_file,
 )
 from .render import InstanceContext, render_vars, yaml_var
-from .validation import (
-    _NEXUS_REQUIRED_APT_REPOS,
-    validate_nexus_apt_proxy_repos,
-    validate_nexus_raw_hosted_repos,
-    validate_schema,
-)
+from .validation import validate_schema
 from .emit.ansible_cfg import gen_ansible_cfg
 from .emit.config_example import gen_config_example
 from .emit.env_mk import gen_env_mk
@@ -79,9 +74,6 @@ __all__ = [
     "validate_cidr",
     "validate_domain_name",
     "write_file",
-    "_NEXUS_REQUIRED_APT_REPOS",
-    "validate_nexus_apt_proxy_repos",
-    "validate_nexus_raw_hosted_repos",
     "validate_schema",
     "gen_ansible_cfg",
     "gen_config_example",
